@@ -4,11 +4,15 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::{numbers, text};
 
 pub(crate) extern "C" fn ast_integer_text(value: u64, number: u64) -> u64 {
-    text::new(numbers::integer_text(value, number).as_str())
+    text::from_ascii(numbers::integer_text(value, number).as_bytes())
 }
 
 pub(crate) extern "C" fn ast_float_text(bits: u64, number: u64) -> u64 {
     text::new(numbers::float_text(bits, number).as_str())
+}
+
+pub(crate) extern "C" fn ast_number_with_point(digits: u64, places: u64) -> u64 {
+    numbers::point_text(digits.cast_signed(), places)
 }
 
 pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {
@@ -21,6 +25,10 @@ pub(crate) extern "C" fn ast_fits(text: u64, number: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_read_integer(text: u64, number: u64) -> u64 {
     numbers::read_integer(text, number)
+}
+
+pub(crate) extern "C" fn ast_parse_base(text: u64, base: u64) -> u64 {
+    numbers::parse_base(text, base)
 }
 
 pub(crate) extern "C" fn ast_read_float(text: u64, number: u64) -> u64 {

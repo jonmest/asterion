@@ -1,5 +1,9 @@
 /// The digits of numbers, for `Float` and `Decimal`: powers of ten, and rounding what a text has.
 
+extern "intrinsic" {
+  fn number_with_point(digits: i64, places: usize) -> String does ()
+}
+
 /// How many digits each number has that fits an `i64` with all other numbers of so many digits.
 pub(pkg) let most_digits: usize = 18
 
@@ -30,6 +34,7 @@ let powers: Array[i64] = [
 
 /// The text of a finite number without an exponent: `1.5e-7` as `0.00000015`.
 pub(pkg) fn without_exponent(text: String) -> String {
+  if !text.contains("e") { return text }
   let Some((digits, exponent)) = text.split_once("e") else { return text }
   let (sign, digits) = without_sign(digits)
   let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
@@ -90,8 +95,5 @@ fn after(digits: String) -> String {
 /// places is `-0.05`.
 pub(pkg) fn with_point(digits: i64, places: usize) -> String {
   if places == 0 { return "${digits}" }
-  let (size, by) = (digits.abs(), power_of_ten(places))
-  let whole = size / by
-  let after = "${size - whole * by}".pad_start(places, fill: '0')
-  if digits < 0 { "-${whole}.${after}" } else { "${whole}.${after}" }
+  number_with_point(digits, places)
 }

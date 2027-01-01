@@ -5,6 +5,7 @@ use std::str;
 use asterion_abi::NumberType;
 
 use super::words;
+use crate::text::from_ascii;
 
 /// The digits of a whole number, with its sign, written on the stack, so that making its text
 /// needs no other memory than the text.
@@ -14,7 +15,7 @@ pub struct Digits {
     start: usize,
 }
 
-const MOST: usize = 64;
+const MOST: usize = 66;
 
 impl Digits {
     fn new() -> Self {
@@ -24,11 +25,16 @@ impl Digits {
         }
     }
 
+    /// The digits as bytes, which are ASCII.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.bytes.get(self.start..).unwrap_or_default()
+    }
+
     /// The digits as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        let written = self.bytes.get(self.start..).unwrap_or_default();
-        str::from_utf8(written).unwrap_or_default()
+        str::from_utf8(self.as_bytes()).unwrap_or_default()
     }
 
     /// Writes bytes before the others.
@@ -48,14 +54,20 @@ impl Digits {
 #[must_use]
 pub fn digits_in_base(number: u64, base: u64) -> Digits {
     let mut digits = Digits::new();
-    let mut left = number;
     let base = base.clamp(2, 36);
+    if base == 10 {
+        return decimal_digits(number);
+    }
+    let mut left = number;
     // A division takes much longer than a shift.
     let shift = base.is_power_of_two().then(|| base.trailing_zeros());
     loop {
         let (more, value) = match shift {
             Some(shift) => (left >> shift, left & (base - 1)),
-            None => (left / base, left % base),
+            None => {
+                let more = left / base;
+                (more, left - more * base)
+            }
         };
         let value = u8::try_from(value).unwrap_or_default();
         digits.put([if value < 10 {
@@ -70,10 +82,43 @@ pub fn digits_in_base(number: u64, base: u64) -> Digits {
     }
 }
 
+/// The digits of a number in a base from 2 to 36, with a `-` before them if `negative`.
+#[must_use]
+pub fn digits_in_base_signed(number: u64, base: u64, negative: bool) -> Digits {
+    let mut digits = digits_in_base(number, base);
+    if negative {
+        digits.put([b'-']);
+    }
+    digits
+}
+
 /// The two digits of a number below 100.
 fn two_digits(number: u64) -> [u8; 2] {
-    let digit = |number: u64| b'0' + u8::try_from(number % 10).unwrap_or_default();
-    [digit(number / 10), digit(number)]
+    let ten = number / 10;
+    let one = number - ten * 10;
+    [
+        b'0' + u8::try_from(ten).unwrap_or_default(),
+        b'0' + u8::try_from(one).unwrap_or_default(),
+    ]
+}
+
+/// The decimal digits of a whole number without its sign.
+fn decimal_digits(mut left: u64) -> Digits {
+    let mut digits = Digits::new();
+    // Two digits at a time, because a division takes most of the time.
+    while left >= 100 {
+        let next = left / 100;
+        let pair = left - next * 100;
+        digits.put(two_digits(pair));
+        left = next;
+    }
+    let [ten, one] = two_digits(left);
+    if left >= 10 {
+        digits.put([ten, one]);
+    } else {
+        digits.put([one]);
+    }
+    digits
 }
 
 /// The digits of a whole number of the type with this code.
@@ -98,27 +143,104 @@ pub fn integer_text(value: u64, number: u64) -> Digits {
         | None => true,
     };
     let negative = signed && value.cast_signed() < 0;
-    let mut left = if negative {
+    let left = if negative {
         value.cast_signed().unsigned_abs()
     } else {
         value
     };
-    let mut digits = Digits::new();
-    // Two digits at a time, because a division takes most of the time.
-    while left >= 100 {
-        digits.put(two_digits(left % 100));
-        left /= 100;
-    }
-    let [ten, one] = two_digits(left);
-    if left >= 10 {
-        digits.put([ten, one]);
-    } else {
-        digits.put([one]);
-    }
+    let mut digits = decimal_digits(left);
     if negative {
         digits.put([b'-']);
     }
     digits
+}
+
+/// The digits of a whole number with a point before the last `places` of them (TYP-50).
+///
+/// The usual call has at most 18 places, so the bytes fit the stack buffer; a longer point
+/// falls back to a text of its own.
+#[must_use]
+pub fn point_text(digits: i64, places: u64) -> u64 {
+    let negative = digits < 0;
+    let magnitude = digits.unsigned_abs();
+    let count = if magnitude == 0 {
+        1
+    } else {
+        usize::try_from(magnitude.ilog10())
+            .unwrap_or(0)
+            .saturating_add(1)
+    };
+    if let Ok(places) = usize::try_from(places)
+        && places <= 36
+        && let Some(digits) = point_bytes(magnitude, count, places, negative)
+    {
+        return from_ascii(digits.as_bytes());
+    }
+    point_text_slow(magnitude, places, negative)
+}
+
+/// The bytes of `magnitude` with a point before its last `places` digits.
+fn point_bytes(magnitude: u64, count: usize, places: usize, negative: bool) -> Option<Digits> {
+    let point = places > 0;
+    let total = if point {
+        count.max(places.saturating_add(1))
+    } else {
+        count
+    };
+    let sign = usize::from(negative);
+    let length = sign.checked_add(total)?.checked_add(usize::from(point))?;
+    if length > MOST {
+        return None;
+    }
+    let mut bytes = [0u8; MOST];
+    let start = MOST - length;
+    let point_index = sign + total - places;
+    let mut position = length;
+    let mut left = magnitude;
+    for _ in 0..total {
+        position -= 1;
+        if point && position == point_index {
+            position -= 1;
+        }
+        let digit = u8::try_from(left % 10).unwrap_or(0);
+        left /= 10;
+        *bytes.get_mut(start + position)? = b'0' + digit;
+    }
+    if point {
+        *bytes.get_mut(start + point_index)? = b'.';
+    }
+    if negative {
+        *bytes.get_mut(start)? = b'-';
+    }
+    Some(Digits { bytes, start })
+}
+
+/// A number with more places than the stack buffer keeps, which the library does not ask for.
+fn point_text_slow(magnitude: u64, places: u64, negative: bool) -> u64 {
+    let mut written = String::new();
+    if negative {
+        written.push('-');
+    }
+    let digits = magnitude.to_string();
+    if let Ok(places) = usize::try_from(places)
+        && places > 0
+    {
+        if digits.len() <= places {
+            written.push_str("0.");
+            for _ in 0..places - digits.len() {
+                written.push('0');
+            }
+            written.push_str(&digits);
+        } else {
+            let point = digits.len() - places;
+            written.push_str(digits.get(..point).unwrap_or_default());
+            written.push('.');
+            written.push_str(digits.get(point..).unwrap_or_default());
+        }
+    } else {
+        written.push_str(&digits);
+    }
+    crate::text::new(&written)
 }
 
 /// The remainder of two floating-point numbers, given by their bits, as bits (TYP-47).

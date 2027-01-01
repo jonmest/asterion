@@ -31,6 +31,7 @@ impl Lowering<'_, '_> {
             CodingOperation::ToHtml => (RuntimeFunction::TextToHtml, Ty::String),
             CodingOperation::HtmlPlain => (RuntimeFunction::TextHtmlPlain, Ty::Bool),
             CodingOperation::InBase => (RuntimeFunction::DigitsInBase, Ty::String),
+            CodingOperation::InBaseSigned => (RuntimeFunction::DigitsInBaseSigned, Ty::String),
         };
         let locals = values
             .iter()

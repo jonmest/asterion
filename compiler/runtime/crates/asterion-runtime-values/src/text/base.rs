@@ -12,6 +12,12 @@ pub fn new(text: &str) -> u64 {
     from_bytes(text.as_bytes())
 }
 
+/// New text with these bytes, which are ASCII that the caller built.
+#[must_use]
+pub fn from_ascii(bytes: &[u8]) -> u64 {
+    from_bytes(bytes)
+}
+
 /// New text with these bytes, which are UTF-8.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
     let Some(object) = try_from_bytes(bytes) else {

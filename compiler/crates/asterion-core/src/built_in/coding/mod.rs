@@ -25,11 +25,13 @@ pub enum CodingOperation {
     HtmlPlain,
     /// The digits of a `u64` in a base from 2 to 36.
     InBase,
+    /// The same with a `-` before them if the third argument is not zero.
+    InBaseSigned,
 }
 
 impl CodingOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 10] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::ToBase64,
         Self::FromBase64,
         Self::ToHex,
@@ -40,6 +42,7 @@ impl CodingOperation {
         Self::ToHtml,
         Self::HtmlPlain,
         Self::InBase,
+        Self::InBaseSigned,
     ];
 
     /// Its name in code.
@@ -55,6 +58,7 @@ impl CodingOperation {
             Self::ToHtml => "text_to_html",
             Self::HtmlPlain => "text_html_plain",
             Self::InBase => "digits_in_base",
+            Self::InBaseSigned => "digits_in_base_signed",
         }
     }
 }

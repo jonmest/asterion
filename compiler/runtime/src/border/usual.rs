@@ -219,6 +219,7 @@ usual! {
     IntegerText => whole(1234);
     FloatText => double(&[1.5]);
     ReadInteger | Fits => whole(text::new("1234"));
+    ParseBase => vec![text::new("1234"), 16];
     ReadFloat => vec![text::new("1.5"), NumberType::F64.code()];
     IsWholeNumber | IsDecimalNumber => vec![text::new("1234")];
 
@@ -258,4 +259,6 @@ usual! {
     TextToHtml => vec![line()];
     TextHtmlPlain => vec![line()];
     DigitsInBase => vec![1234, 16];
+    DigitsInBaseSigned => vec![1234, 16, 1];
+    WithPoint => vec![1234, 2];
 }

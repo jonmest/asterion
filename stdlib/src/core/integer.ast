@@ -50,7 +50,9 @@ extern "intrinsic" {
 
   fn is_whole_number(text: local String) -> Bool does ()
   fn digits_in_base(number: u64, base: u32) -> String does ()
+  fn digits_in_base_signed(number: u64, base: u32, negative: Bool) -> String does ()
   fn number_text_fits[N](text: local String, like: N) -> Bool does ()
+  fn number_parse_base(text: local String, base: u32) -> u64 does ()
   fn number_from_text[N](text: local String) -> N does ()
   fn number_wrapping_add[N](number: N, other: N) -> N does ()
   fn number_wrapping_sub[N](number: N, other: N) -> N does ()
@@ -230,9 +232,7 @@ pub(pkg) trait Integer: Numeric + Step {
   /// ```
   fn to_base(self, base: u32) -> String {
     check_base(base)
-
-    let digits = digits_in_base(unsigned_abs(self), base)
-    if self < 0 { "-${digits}" } else { digits }
+    digits_in_base_signed(unsigned_abs(self), base, self < 0)
   }
 
   /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -263,22 +263,32 @@ pub(pkg) trait Integer: Numeric + Step {
   /// ```
   fn parse_base(text: local String, base: u32) -> Self does Fail[NumberError] {
     check_base(base)
+    if base == 10 { return Self.parse(text)? }
 
     let source = units.new("${text}")
     let is_below_zero = source.unit(0) == 45
+    let size = number_parse_base(text, base)
+    if size != 0 {
+      let largest = Self.largest().to_u64()
+      if !is_below_zero {
+        if size > largest { Fail.raise(NumberError.OutOfRange) }
+        return Self.from_u64(size)
+      }
+      if Self.smallest() == 0 || size - 1 > largest {
+        Fail.raise(NumberError.OutOfRange)
+      }
+      return 0 - Self.from_u64(size - 1) - 1
+    }
+
     let size = size_in(source, if is_below_zero { 1 } else { 0 }, base)?
     let largest = Self.largest().to_u64()
-
     if !is_below_zero || size == 0 {
       if size > largest { Fail.raise(NumberError.OutOfRange) }
       return Self.from_u64(size)
     }
-
-    // The smallest number has none above 0.
     if Self.smallest() == 0 || size - 1 > largest {
       Fail.raise(NumberError.OutOfRange)
     }
-
     0 - Self.from_u64(size - 1) - 1
   }
 }
