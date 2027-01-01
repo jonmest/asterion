@@ -17,6 +17,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects::{self, Marked};
 use crate::evidence::members;
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::shapes;
 use crate::types::{self};
 use asterion_mir::LocalId;
 use asterion_mir::Value;
@@ -45,13 +46,41 @@ impl Lowering<'_, '_> {
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
-        let function = self.context.function(used.function)?;
+        let function = self.called_function(used, &code.type_parameters)?;
         let ty = self.result_type(used)?;
         let called = self.assign("called", ty, Value::Call(function, all, Taken::NOTHING))?;
         if has_effects {
             self.check_stop()?;
         }
         self.came_back(called)
+    }
+
+    /// The MIR function that a direct call goes to: a copy for the shape of its type parameters
+    /// when the call knows their classes, or the one function for all shapes.
+    fn called_function(
+        &mut self,
+        used: &Used,
+        names: &[String],
+    ) -> Lowered<asterion_mir::FunctionId> {
+        if used.member.is_none() && self.context.can_specialize(used.function) {
+            let shape = self.shape_of_call(used, names)?;
+            if let Some(shape) = shape {
+                return self.context.specialized(used.function, shape);
+            }
+        }
+        self.context.function(used.function)
+    }
+
+    /// The shape of the type parameters of a call, if the call knows all of their classes.
+    fn shape_of_call(&self, used: &Used, names: &[String]) -> Lowered<Option<shapes::Key>> {
+        if used.types.len() != names.len() {
+            return Ok(None);
+        }
+        let mut bits = Vec::new();
+        for ty in &used.types {
+            bits.push(self.context.type_bit(ty, &self.scope)?);
+        }
+        Ok(shapes::encode(&bits))
     }
 
     /// `x.f()` where `x` is of a type parameter: the function comes from the evidence.

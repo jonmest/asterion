@@ -18,6 +18,9 @@ pub(crate) struct TypeScope {
     /// The local with the bits that say which of them stand for objects: first one for each type
     /// parameter, then one for each chosen type in `names`.
     pub(crate) bits: Option<LocalId>,
+    /// The classes of the first type parameters, which a copy for a known shape of a call fixes. They
+    /// come before the bits, which still have every position.
+    pub(crate) fixed: Vec<TypeBit>,
     /// Where the first of these bits came from, if the local got them from others in the middle of the code. What the
     /// code had before names its class by those, and one type must not have two names.
     pub(crate) sources: Vec<TypeBit>,
@@ -41,6 +44,9 @@ pub(crate) struct TypeText {
 impl TypeScope {
     /// The bit of the type at a position: a type parameter, or a chosen type behind all of them.
     pub(crate) fn bit(&self, position: usize) -> Lowered<TypeBit> {
+        if let Some(fixed) = self.fixed.get(position) {
+            return Ok(*fixed);
+        }
         if let Some(source) = self.sources.get(position) {
             return Ok(*source);
         }

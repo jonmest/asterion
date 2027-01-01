@@ -18,6 +18,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
 | `type_words/closing.rs` | Which types can hold something that is closed when nobody has it any more, such as a file (decision 0121) |
 | `type_words/limits.rs` | How many type parameters the same code can see. It looks at every word about types in the finished code |
+| `type_words/shapes.rs` | The shapes of type parameters that a copy of a generic function is made for |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
 | `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
@@ -35,6 +36,13 @@ the keys of the function's handlers need, the evidence for its needs, the handle
 and its own parameters. A closure, and every function as a value, gets itself, then handlers (zero
 if it has no effects), then its parameters. A call does not pass a mark for a row variable that
 stands for no effects.
+
+A direct call of a function with type parameters whose classes the caller knows lowers a copy of
+the function for the shape of those classes, one copy for each shape that a call uses. In the copy
+the classes of the parameters and of every value that depends on them are fixed, so no local asks
+the word of bits which class it has. A function whose tail calls pass other type parameters keeps
+its one copy with the word of bits, and a function as a value or a function of a trait calls that
+one.
 
 A `for` over a range written with two ends counts directly with its number: without the upper
 end the round tests the number before the body, and with the upper end the round tests whether

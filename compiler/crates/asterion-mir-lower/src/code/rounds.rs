@@ -20,7 +20,7 @@ use crate::evidence::chosen;
 use crate::problem::{Lowered, Problem};
 use crate::types::{self, Names, TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, LabelId, LocalId, Statement};
+use asterion_mir::{Class, LabelId, LocalId, Statement, TypeBit};
 
 /// The loop around the code of a function that ends by calling itself.
 #[derive(Debug)]
@@ -334,6 +334,10 @@ impl Lowering<'_, '_> {
         self.needs.clear();
         if !function.type_parameters.is_empty() {
             let bits = self.input(inputs, "types", Class::Number)?;
+            let fixed = self
+                .shape
+                .as_deref()
+                .map_or_else(Vec::new, <[TypeBit]>::to_vec);
             self.scope = TypeScope {
                 names: Names {
                     parameters: function.type_parameters.clone(),
@@ -341,6 +345,7 @@ impl Lowering<'_, '_> {
                     fixed: function.fixed.clone(),
                 },
                 bits: Some(bits),
+                fixed,
                 ..TypeScope::default()
             };
         }
@@ -358,7 +363,9 @@ impl Lowering<'_, '_> {
             let names = function.type_parameters.clone();
             let given = (&self.evidence.clone()[..], &function.needs[..]);
             let texts = mem::take(&mut self.scope.texts);
+            let fixed = mem::take(&mut self.scope.fixed);
             self.scope = chosen::widen(self, names, bits, given)?;
+            self.scope.fixed = fixed;
             self.scope.names.fixed.clone_from(&function.fixed);
             self.scope.texts.splice(0..0, texts);
             self.scope.rows = rows;

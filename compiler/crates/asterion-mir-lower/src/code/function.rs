@@ -12,6 +12,7 @@ use crate::context::Context;
 use crate::effects::{self, Exit, Left, OwnHandlers, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
+use asterion_mir::TypeBit;
 use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId,
@@ -65,6 +66,9 @@ pub(crate) struct Lowering<'context, 'core> {
     labels: u32,
     /// The type parameters of the function.
     pub(crate) scope: TypeScope,
+    /// For a copy of a generic function for a known shape of its type parameters, the classes of
+    /// those parameters.
+    pub(crate) shape: Option<Box<[TypeBit]>>,
     /// The evidence that the function gets, in the order of its needs.
     pub(crate) evidence: Vec<LocalId>,
     /// The trait of each evidence.
@@ -143,6 +147,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             continue_blocks: Vec::new(),
             labels: 0,
             scope: TypeScope::default(),
+            shape: None,
             evidence: Vec::new(),
             needs: Vec::new(),
             handlers: None,

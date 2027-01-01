@@ -2,3 +2,4 @@
 
 pub(crate) mod closing;
 pub(crate) mod limits;
+pub(crate) mod shapes;
