@@ -22,7 +22,7 @@ pub(super) fn in_request(program: &str, seed: u64) -> String {
     let imports = "import std/net/http (Http, HttpError, Route)\nimport std/observe/log\n";
     let program = program.replacen(START, "fn program() -> Unit does Console {", 1);
     let mut text = with_imports(&program, imports);
-    text.push_str(include_str!("requests/helpers.txt"));
+    text.push_str(include_str!("helpers.txt"));
     for at in 0..AROUND {
         write_small(&mut rng, at, &mut text);
         write_around(&mut rng, at, &mut text);
