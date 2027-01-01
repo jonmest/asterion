@@ -111,7 +111,7 @@ fn allocate_another(bytes: u64) -> u64 {
 /// Stops the program if objects are marked and `object` does not have the mark of one that is
 /// alive. Static objects have no mark.
 pub(crate) fn check(object: u64) {
-    if !checks::marked() || count(object) == STATIC {
+    if object == 0 || !checks::marked() || count(object) == STATIC {
         return;
     }
     match memory::read(object, -16) {
@@ -155,7 +155,9 @@ const MOST_LOOKS: u32 = 1000;
 /// Lets go of a reference whose count is not above one.
 #[inline(never)]
 pub fn release(object: u64) {
-    release_here(object);
+    if object != 0 {
+        release_here(object);
+    }
 }
 
 /// `release` as a part of its caller, as `allocate_here`.
@@ -288,6 +290,9 @@ fn let_go_of_held(object: u64, mut let_go: impl FnMut(u64)) {
 /// stays. Compiled code calls this on the paths that are rarely taken, where the inline code
 /// would only make the program longer.
 pub fn drop_reference(object: u64) {
+    if object == 0 {
+        return;
+    }
     check(object);
     let count = count(object);
     if count > 1 {
@@ -317,6 +322,9 @@ fn native_freed(object: u64) {
 
 /// Adds a reference to any object.
 pub fn retain(object: u64) {
+    if object == 0 {
+        return;
+    }
     check(object);
     let count = count(object);
     if count > 0 {
@@ -428,6 +436,9 @@ pub fn field_count(object: u64) -> u32 {
 
 /// Adds a reference to an object that tasks share.
 pub fn retain_shared(object: u64) {
+    if object == 0 {
+        return;
+    }
     check(object);
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
@@ -451,6 +462,9 @@ pub fn take_up(object: u64) {
 /// not shared, it is the same plain read.
 #[must_use]
 pub fn count(object: u64) -> i64 {
+    if object == 0 {
+        return STATIC;
+    }
     memory::atomic_count(object).load(Ordering::Relaxed)
 }
 

@@ -162,6 +162,7 @@ impl Marks<'_, '_> {
             Value::New { fields, .. } | Value::Array(fields) => self.none(fields, place),
             Value::ArrayWide { elements, .. } => self.none(elements, place),
             Value::Number(_)
+            | Value::Absent
             | Value::Static(_)
             | Value::Global(_)
             | Value::Arithmetic { .. }

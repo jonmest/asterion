@@ -126,6 +126,7 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
             from.collect()
         }
         Value::Number(_)
+        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Token(Class::Number | Class::Object) => Vec::new(),

@@ -159,10 +159,10 @@ fn open_transaction(record: u64) -> Option<Shared> {
 
 /// The transaction in an `Option[Transaction]`, or `Err` if it has ended.
 fn within(option: u64) -> Result<Option<Shared>, Ended> {
-    if values::tag(option) != 0 {
+    if option == 0 {
         return Ok(None);
     }
-    let found = open_transaction(objects::field(option, 0));
+    let found = open_transaction(option);
     found.map(Some).ok_or(Ended)
 }
 
@@ -285,8 +285,8 @@ pub fn next_rows(rows: u64) -> Pair {
     let waited = waited(rows.wait(), rows.next());
     results::answer(waited, |part| {
         result(part, |part| match part {
-            Some(answer) => results::ok_object(answer.object()),
-            None => results::problem(1, None),
+            Some(answer) => answer.object(),
+            None => 0,
         })
     })
 }

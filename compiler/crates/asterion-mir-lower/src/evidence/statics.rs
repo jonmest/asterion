@@ -30,9 +30,15 @@ impl Context<'_> {
             ));
         };
         let implementation = self.implementation(*id)?;
+        let scope = TypeScope::default();
+        let shape = self.implementation_shape(implementation, types, &scope)?;
         let mut fields = Vec::new();
         for position in 0..implementation.functions.len() {
-            fields.push(StaticField::Static(self.member_closure(*id, position)?));
+            fields.push(StaticField::Static(self.member_closure(
+                *id,
+                position,
+                shape.clone(),
+            )?));
         }
         for required in &implementation.required {
             let arguments = Arguments {
@@ -123,10 +129,12 @@ impl Context<'_> {
         &mut self,
         implementation: ItemId,
         position: usize,
+        shape: Option<Box<[crate::type_words::layout::Layout]>>,
     ) -> Lowered<StaticId> {
         let entry = Entry {
             implementation,
             position,
+            shape,
         };
         if let Some(found) = self.members.get(&entry) {
             return Ok(*found);
@@ -142,7 +150,7 @@ impl Context<'_> {
             self.note_order(member.used.function, function);
         }
         let closure = self.static_closure(function)?;
-        self.members.insert(entry, closure);
+        self.members.insert(entry.clone(), closure);
         self.member_entry(entry, function)?;
         Ok(closure)
     }
