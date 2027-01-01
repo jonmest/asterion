@@ -237,6 +237,30 @@ pub(pkg) fn written(text: String) -> Option[Number] {
   }
 }
 
+/// The number that a text is, with a `+`, leading zeros, or both before it, as people and spreadsheets
+/// write numbers in cells. The same as `written` after taking those away.
+pub(pkg) fn written_loose(text: String) -> Option[Number] {
+  let source = Source.new(text)
+  let has_minus = source.unit(0) == 45
+  let mut at = if has_minus || source.unit(0) == 43 { 1 } else { 0 }
+
+  while source.unit(at) == 48 && is_digit(source.unit(at + 1)) {
+    at += 1
+  }
+
+  // A `-` after a `+` stays, and is the sign of the number.
+  let minus_in_text = !has_minus && source.unit(at) == 45
+  let negative = has_minus || minus_in_text
+  let from = if minus_in_text { at + 1 } else { at }
+
+  match scan_from(source, from, negative) {
+    Found { number, end } if end == source.units() => Some(number)
+    Found { .. } | Malformed { .. } => None
+  }
+}
+
+fn is_digit(code: u32) -> Bool { code >= 48 && code <= 57 }
+
 /// The number after `0x`, `0o`, or `0b`, up to the largest `u64`, for formats that have such numbers.
 pub(pkg) fn of_base(text: String, base: u32) -> Option[Number] {
   let digits = text.skip(2)
@@ -261,15 +285,20 @@ let kept_digits: usize = 15
 pub(pkg) fn scan(text: local Source, at: usize) -> Scanned {
   let is_negative = text.unit(at) == 45
   let start = if is_negative { at + 1 } else { at }
-  let whole = digits(text, start, Digits { worth: 0, count: 0, end: start })
+  scan_from(text, start, is_negative)
+}
 
-  if whole.end == start {
-    return Malformed { at: start, problem: "expected a digit" }
+/// The number whose digits begin at `from`, with a `-` before them in the text if `is_negative`.
+fn scan_from(text: local Source, from: usize, is_negative: Bool) -> Scanned {
+  let whole = digits(text, from, Digits { worth: 0, count: 0, end: from })
+
+  if whole.end == from {
+    return Malformed { at: from, problem: "expected a digit" }
   }
 
-  if text.unit(start) == 48 && whole.end > start + 1 {
+  if text.unit(from) == 48 && whole.end > from + 1 {
     return Malformed {
-      at: start,
+      at: from,
       problem: "a number cannot start with `0` and another digit",
     }
   }
@@ -281,16 +310,22 @@ pub(pkg) fn scan(text: local Source, at: usize) -> Scanned {
     let number = if is_kept {
       Whole(if is_negative { -worth } else { worth })
     } else {
-      Written(text.part(at, whole.end))
+      Written(number_text(text, is_negative, from, whole.end))
     }
     return Found { number, end: whole.end }
   }
 
-  broken(text, at, whole, is_negative)
+  broken(text, is_negative, from, whole)
+}
+
+/// The text of the number from `from` on, with a `-` before it when it is negative.
+fn number_text(text: local Source, is_negative: Bool, from: usize, to: usize) -> String {
+  let digits = text.part(from, to)
+  if is_negative { "-${digits}" } else { digits }
 }
 
 /// The rest of a number that has a point or an exponent after `whole`.
-fn broken(text: local Source, at: usize, whole: Digits, is_negative: Bool) -> Scanned {
+fn broken(text: local Source, is_negative: Bool, from: usize, whole: Digits) -> Scanned {
   let mut all = whole
   let mut places: usize = 0
 
@@ -310,7 +345,7 @@ fn broken(text: local Source, at: usize, whole: Digits, is_negative: Bool) -> Sc
     if end == start {
       return Malformed { at: end, problem: "expected a digit in the exponent" }
     }
-    return Found { number: Written(text.part(at, end)), end }
+    return Found { number: Written(number_text(text, is_negative, from, end)), end }
   }
 
   let has_extra_zero = places > 1 && text.unit(all.end - 1) == 48
@@ -325,7 +360,7 @@ fn broken(text: local Source, at: usize, whole: Digits, is_negative: Bool) -> Sc
   let number = if is_kept && !has_extra_zero {
     Binary(if is_negative { -value } else { value })
   } else {
-    Written(text.part(at, all.end))
+    Written(number_text(text, is_negative, from, all.end))
   }
 
   Found { number, end: all.end }

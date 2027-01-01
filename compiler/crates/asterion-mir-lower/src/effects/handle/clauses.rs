@@ -100,10 +100,15 @@ impl Lowering<'_, '_> {
                 value: finish,
             }) = on_return
             {
-                this.bind_value(*parameter, value.local)?;
+                if let Some(key) = this.flat_words(&value.ty)? {
+                    return Err(Problem::DisabledFlat(Box::new(key)));
+                }
+                let local = value.local()?;
+                let bound = Valued::one(local, value.ty.clone());
+                this.bind_value(*parameter, &bound)?;
                 value = this.expression(*finish)?;
             }
-            this.emit(Statement::Set(result, value.local));
+            this.emit(Statement::Set(result, value.local()?));
             Ok(value.ty)
         });
         let (code, ty) = lowered?;
@@ -113,7 +118,7 @@ impl Lowering<'_, '_> {
         let place = usize::try_from(result.0).ok();
         let place = place.and_then(|place| self.locals.get_mut(place));
         place.ok_or(Problem::Broken("no result"))?.class = class;
-        Ok(Valued { local: result, ty })
+        self.valued_one(result, ty)
     }
 
     /// `resume(answer)` at the end of a clause: the clause gives back the answer.
@@ -123,7 +128,7 @@ impl Lowering<'_, '_> {
         }
         let answer = self.expression(answer)?;
         self.give_turn()?;
-        self.emit(Statement::Return(answer.local));
+        self.emit(Statement::Return(answer.local()?));
         self.never()
     }
 
@@ -286,12 +291,7 @@ impl Lowering<'_, '_> {
         self.needs = outside.needs.to_vec();
         let mut all = vec![itself, unused];
         all.extend(self.clause_hidden(clause, outside.texts)?);
-        for parameter in &clause.parameters {
-            let declared = &self.body.variables[*parameter];
-            let local = self.local_of(&declared.name, &declared.ty.clone())?;
-            all.push(local);
-            self.bind_value(*parameter, local)?;
-        }
+        self.clause_parameters(clause, &mut all)?;
         if let Mode::Now { turn: Some(_) } = outside.mode {
             self.turn = Some(next(self, "turn", Class::Object, &mut field)?);
             self.take_turn()?;
@@ -302,13 +302,29 @@ impl Lowering<'_, '_> {
             Mode::Now { .. } => {
                 self.give_turn()?;
                 self.emit(Statement::Unwind {
-                    value: value.local,
+                    value: value.local()?,
                     signal: token,
                 });
             }
-            Mode::Later(..) => self.emit(Statement::Return(value.local)),
+            Mode::Later(..) => self.emit(Statement::Return(value.local()?)),
         }
         Ok((all, value.ty))
+    }
+
+    /// Adds the parameters of a clause to the list of its parameters.
+    fn clause_parameters(&mut self, clause: &Clause, all: &mut Vec<LocalId>) -> Lowered<()> {
+        for parameter in &clause.parameters {
+            let declared = &self.body.variables[*parameter];
+            let ty = declared.ty.clone();
+            if let Some(key) = self.flat_words(&ty)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+            let local = self.local_of(&declared.name, &ty)?;
+            all.push(local);
+            let value = Valued::one(local, ty);
+            self.bind_value(*parameter, &value)?;
+        }
+        Ok(())
     }
 
     /// Adds a clause to the program that waits in the list of its `handle` after `resume`.

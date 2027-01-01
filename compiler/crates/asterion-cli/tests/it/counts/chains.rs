@@ -127,3 +127,98 @@ fn steps_that_hand_on_their_elements_make_nothing() {
         waste::assert_makes_nothing(&format!("chain_{name}"), &declarations, main);
     }
 }
+
+/// A stream whose steps map, filter, zip, enumerate, or fold makes no object for a value, and the same values as a
+/// program that was not simplified and as JavaScript.
+// [ARC-11], [TYP-84], [EXP-60]
+#[test]
+fn stream_chains_make_nothing_for_each_value() {
+    let declarations = "import std/core/stream (Stream)
+fn mapped(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for item in Stream.from_items(items).map(fn(item) item * 3) { sum += item }
+  sum
+}
+fn filtered(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for item in Stream.from_items(items).map(fn(item) item * 2).filter(fn(item) item % 3 == 0) { sum += item }
+  sum
+}
+fn enumerated(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for (at, item) in Stream.from_items(items).enumerate() { sum += at.to_i64() + item }
+  sum
+}
+fn folded(items: Array[i64]) -> i64 {
+  Stream.from_items(items).map(fn(item) item + 1).fold(10, fn(sum, item) sum + item)
+}
+fn once(items: Array[i64]) -> i64 {
+  mapped(items) + filtered(items) + enumerated(items) + folded(items)
+}";
+    let main = "  let items: Array[i64] = [5, 3, 8, 1, 9, 2]
+  let mut last: i64 = 0
+  for round in 0..ROUNDS { last = (last + once(items) + round) % 1000 }
+  print_line(\"${last}\")";
+    waste::assert_makes_nothing("stream_chain", declarations, main);
+}
+
+/// `zip` pairs still cost one object for each pair for now, but no longer the stream closures and steps around them.
+// [ARC-11], [TYP-84]
+#[test]
+fn a_zip_of_two_streams_makes_few_objects_for_each_value() {
+    let declarations = "import std/core/stream (Stream)
+fn zipped(left: Array[i64], right: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for (one, other) in Stream.from_items(left).zip(Stream.from_items(right)) { sum += one * other }
+  sum
+}";
+    let main = "  let items: Array[i64] = [5, 3, 8, 1, 9, 2]
+  let mut last: i64 = 0
+  for round in 0..ROUNDS { last = (last + zipped(items, items) + round) % 1000 }
+  print_line(\"${last}\")";
+    let made = waste::each_round("stream_zip", declarations, main);
+    assert!(made.objects <= 6, "{} objects for six pairs", made.objects);
+}
+
+// [EXP-60], [EXP-61], [ARC-11]
+#[test]
+fn stream_chains_do_the_same_on_both_targets() {
+    let declarations = "import std/core/stream (Stream)
+fn mapped(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for item in Stream.from_items(items).map(fn(item) item * 3) { sum += item }
+  sum
+}
+fn filtered(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for item in Stream.from_items(items).map(fn(item) item * 2).filter(fn(item) item % 3 == 0) { sum += item }
+  sum
+}
+fn zipped(left: Array[i64], right: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for (one, other) in Stream.from_items(left).zip(Stream.from_items(right)) { sum += one * other }
+  sum
+}
+fn enumerated(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for (at, item) in Stream.from_items(items).enumerate() { sum += at.to_i64() + item }
+  sum
+}
+fn folded(items: Array[i64]) -> i64 {
+  Stream.from_items(items).map(fn(item) item + 1).fold(10, fn(sum, item) sum + item)
+}
+fn taken(items: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for item in Stream.from_items(items).map(fn(item) item * 2).take(3) { sum += item }
+  sum
+}";
+    let declarations = format!("{declarations}\n");
+    let program = "fn main() {
+  let items: Array[i64] = [5, 3, 8, 1, 9, 2]
+  print_line(\"${mapped(items)} ${filtered(items)} ${zipped(items, items)} ${enumerated(items)} ${folded(items)} ${taken(items)}\")
+}
+--- writes
+84 24 184 43 44 32
+";
+    assert_same("stream_chains", &declarations, program);
+}

@@ -31,14 +31,15 @@ pub fn part(text: u64, from: u64, to: u64) -> u64 {
 #[must_use]
 pub fn until(text: u64, at: u64, marks: u64) -> u64 {
     let bytes = base::bytes(text);
-    let rest = bytes.get(position(at)..).unwrap_or_default();
+    let from = position(at).min(bytes.len());
+    let rest = bytes.get(from..).unwrap_or_default();
     // The usual numbers of marks have a loop of their own, which the processor does faster.
     let found = match base::bytes(marks) {
         [] => rest.iter().position(|byte| *byte < b' '),
-        [first] => rest.iter().position(|byte| *byte < b' ' || byte == first),
+        [first] => rest.iter().position(|byte| *byte < b' ' || *byte == *first),
         [first, second] => rest
             .iter()
-            .position(|byte| *byte < b' ' || byte == first || byte == second),
+            .position(|byte| *byte < b' ' || *byte == *first || *byte == *second),
         marks => {
             let mut low = 0u64;
             let mut high = 0u64;
@@ -59,7 +60,7 @@ pub fn until(text: u64, at: u64, marks: u64) -> u64 {
             })
         }
     };
-    let end = bytes.len() - rest.len() + found.unwrap_or(rest.len());
+    let end = from.saturating_add(found.unwrap_or(rest.len()));
     u64::try_from(end).unwrap_or(u64::MAX)
 }
 

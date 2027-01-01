@@ -250,12 +250,27 @@ impl Display for Printed<'_, Value> {
                 format!("closure f{} {{{}}}", function.0, locals(captured))
             }
             Value::Array(elements) => format!("array [{}]", locals(elements)),
+            Value::ArrayWide { words, elements } => {
+                format!("array of {words} words [{}]", locals(elements))
+            }
             Value::Field(object, field) => format!("field {}.{field}", local(*object)),
             Value::Tag(object) => format!("tag {}", local(*object)),
             Value::Further(call, position) => format!("further {}.{position}", local(*call)),
             Value::Length(object) => format!("length {}", local(*object)),
             Value::Element(array, position) => {
                 format!("element {}[{}]", local(*array), local(*position))
+            }
+            Value::ElementWide {
+                array,
+                position,
+                words,
+                word,
+            } => {
+                format!(
+                    "element {words} words word {word} of {}[{}]",
+                    local(*array),
+                    local(*position)
+                )
             }
             Value::Types(bits) => {
                 let bits: Vec<String> = bits.iter().map(|bit| type_bit(*bit)).collect();

@@ -54,14 +54,11 @@ impl Lowering<'_, '_> {
         let result = self.local("handled", Class::Object)?;
         let call = Value::Runtime(
             RuntimeFunction::HttpCallHandler,
-            vec![asked.local, handler.local, handlers],
+            vec![asked.local()?, handler.local()?, handlers],
         );
         self.emit(Statement::Let(result, call));
         self.check_stop_of(effects)?;
-        Ok(Valued {
-            local: result,
-            ty: object(),
-        })
+        Ok(Valued::one(result, object()))
     }
 
     /// `http_asked()` or `http_answering()`: an `Option` of the request of the task.
@@ -106,7 +103,7 @@ impl Lowering<'_, '_> {
     fn locals_of(&mut self, arguments: &[ExprId]) -> Lowered<Vec<LocalId>> {
         let locals = arguments.iter();
         locals
-            .map(|argument| Ok(self.expression(*argument)?.local))
+            .map(|argument| self.expression(*argument)?.local())
             .collect()
     }
 

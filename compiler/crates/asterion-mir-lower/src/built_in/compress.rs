@@ -23,7 +23,10 @@ impl Lowering<'_, '_> {
             CompressOperation::Problem => (RuntimeFunction::CompressProblem, Ty::String),
             CompressOperation::Crc32 => (RuntimeFunction::CompressCrc32, Ty::Integer(Integer::U32)),
         };
-        let locals = values.iter().map(|value| value.local).collect();
+        let locals = values
+            .iter()
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
         self.assign("made", ty, Value::Runtime(runtime, locals))
     }
 }

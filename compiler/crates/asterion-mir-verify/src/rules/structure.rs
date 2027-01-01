@@ -202,11 +202,13 @@ impl Names<'_, '_> {
             | Value::Runtime(..)
             | Value::New { .. }
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => Vec::new(),
         };

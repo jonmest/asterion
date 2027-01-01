@@ -27,7 +27,8 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let map = self.expression(*map)?;
-        let walk = Value::Runtime(RuntimeFunction::MapWalk, vec![map.local]);
+        self.forbid_flat_map(&map.ty)?;
+        let walk = Value::Runtime(RuntimeFunction::MapWalk, vec![map.local()?]);
         self.assign("walk", map.ty, walk)
     }
 
@@ -37,7 +38,7 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let (walk, _) = self.changed_and_others(Reached::Owned, *walk, &[])?;
-        let next = Value::Runtime(RuntimeFunction::MapWalkOn, vec![walk.local]);
+        let next = Value::Runtime(RuntimeFunction::MapWalkOn, vec![walk.local()?]);
         self.assign("walk", walk.ty, next)
     }
 
@@ -47,7 +48,7 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let walk = self.expression(*walk)?;
-        let number = Value::Field(walk.local, field);
+        let number = Value::Field(walk.local()?, field);
         self.assign("count", Ty::Integer(Integer::Usize), number)
     }
 
@@ -60,19 +61,19 @@ impl Lowering<'_, '_> {
         let Ty::Named { arguments, .. } = &walk.ty else {
             return Err(arity());
         };
-        let twice = self.calculated(Operator::Add, position.local, position.local)?;
+        let twice = self.calculated(Operator::Add, position.local()?, position.local()?)?;
         let (place, ty) = match part {
             Part::Key => (twice, arguments.first().cloned()),
             Part::Value => {
                 let one = self.number(Ty::Integer(Integer::Usize), 1)?;
-                let next = self.calculated(Operator::Add, twice, one.local)?;
+                let next = self.calculated(Operator::Add, twice, one.local()?)?;
                 (next, arguments.get(1).cloned())
             }
         };
         self.assign(
             "entry",
             ty.unwrap_or(Ty::Unit),
-            Value::Element(walk.local, place),
+            Value::Element(walk.local()?, place),
         )
     }
 
@@ -89,7 +90,7 @@ impl Lowering<'_, '_> {
             right,
         };
         let field = self.assign("field", Ty::Integer(Integer::Usize), number)?;
-        Ok(field.local)
+        field.local()
     }
 
     /// `map_revalued(map, values)`, or `map_picked(map, from)`
@@ -102,13 +103,15 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let (map, values) = (self.expression(*map)?, self.expression(*values)?);
+        self.forbid_flat_map(&map.ty)?;
         let (Ty::Named { arguments, .. }, Ty::Array(_)) = (&map.ty, &values.ty) else {
             return Err(arity());
         };
         let key = arguments.first().cloned().ok_or_else(arity)?;
-        let new = self.map_of(&[Ty::Array(Box::new(key)), values.ty])?;
+        let new = self.map_of(&[Ty::Array(Box::new(key)), values.ty.clone()])?;
         let kinds = self.kinds(&new)?;
-        let locals = vec![map.local, values.local, kinds];
+        let (map_local, values_local) = (map.local()?, values.local()?);
+        let locals = vec![map_local, values_local, kinds];
         self.assign("map", new, Value::Runtime(runtime, locals))
     }
 }

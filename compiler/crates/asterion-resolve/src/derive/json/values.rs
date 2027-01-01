@@ -13,6 +13,8 @@ use crate::modules::names::{Constructor, Names};
 /// What the code uses of `std/encoding`.
 pub(crate) struct Json {
     pub(crate) tree: Tree,
+    pub(super) option: ItemId,
+    pub(super) read_one: ItemId,
     pub(super) decode_field: ItemId,
     /// What tells every mistake of a record at once.
     pub(super) each: Each,
@@ -60,6 +62,8 @@ impl Json {
         let find = |name| signature::in_library(names, ENCODING_DERIVED, name);
         Some(Self {
             tree: Tree::of(signature::in_library(names, ENCODING, "Value")?),
+            option: signature::in_prelude(names, "Option")?,
+            read_one: find("read_one")?,
             decode_field: find("decode_field")?,
             each: Each {
                 try_field: find("try_field")?,

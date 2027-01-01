@@ -44,15 +44,46 @@ impl Lowering<'_, '_> {
             all.push(self.handlers_with(effects, marks)?);
             all.extend(self.handler_arguments(effects, used)?);
         }
+        let mut flat = None;
         for argument in arguments {
-            all.push(self.expression(*argument)?.local);
+            let value = self.expression(*argument)?;
+            if flat.is_none() {
+                flat = self.flat_words(&value.ty)?;
+            }
+            all.extend(value.locals());
         }
         let function = self.called_function(used, &code.type_parameters)?;
         let ty = self.result_type(used)?;
-        let called = self.assign("called", ty, Value::Call(function, all, Taken::NOTHING))?;
+        let result_key = self.flat_words(&ty)?;
+        if flat.is_none() {
+            flat.clone_from(&result_key);
+        }
+        if flat.is_some()
+            && self.context.can_specialize(used.function)
+            && self.shape_of_call(used, &code.type_parameters)?.is_none()
+        {
+            let key = flat.ok_or(Problem::Broken("a flat call with no key"))?;
+            return Err(Problem::DisabledFlat(Box::new(key)));
+        }
+        let local = self.local_of("called", &ty)?;
+        self.emit(asterion_mir::Statement::Let(
+            local,
+            Value::Call(function, all, Taken::NOTHING),
+        ));
         if has_effects {
             self.check_stop()?;
         }
+        let called = match result_key {
+            Some(key) => {
+                let second = self.local_of("called", &ty)?;
+                self.emit(asterion_mir::Statement::Let(
+                    second,
+                    Value::Further(local, 0),
+                ));
+                Valued::flat(local, second, key, ty)
+            }
+            None => Valued::one(local, ty),
+        };
         self.came_back(called)
     }
 
@@ -99,7 +130,7 @@ impl Lowering<'_, '_> {
             local
         } else {
             let field = Value::Field(evidence, position);
-            self.assign("member", Ty::Unit, field)?.local
+            self.assign("member", Ty::Unit, field)?.local()?
         };
         members::mark_member(self, member, used.function)?;
         let (declared, _) = self.context.member(used.function)?;
@@ -113,9 +144,16 @@ impl Lowering<'_, '_> {
         all.extend(self.handler_arguments(effects, used)?);
         all.extend(hidden);
         for argument in arguments {
-            all.push(self.expression(*argument)?.local);
+            let value = self.expression(*argument)?;
+            if let Some(key) = self.flat_words(&value.ty)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+            all.push(self.one(&value)?);
         }
         let ty = self.result_type(used)?;
+        if let Some(key) = self.flat_words(&ty)? {
+            return Err(Problem::DisabledFlat(Box::new(key)));
+        }
         let called = self.assign("called", ty, Value::CallClosure(member, all))?;
         self.check_stop_of(effects)?;
         self.came_back(called)
@@ -133,11 +171,18 @@ impl Lowering<'_, '_> {
             return Err(Problem::Broken("a call of a value that is not a function"));
         };
         let ty = (**result).clone();
+        if let Some(key) = self.flat_words(&ty)? {
+            return Err(Problem::DisabledFlat(Box::new(key)));
+        }
         let mut all = vec![self.handlers_or_zero(effects)?];
         for argument in arguments {
-            all.push(self.expression(*argument)?.local);
+            let value = self.expression(*argument)?;
+            if let Some(key) = self.flat_words(&value.ty)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+            all.push(self.one(&value)?);
         }
-        let called = self.assign("called", ty, Value::CallClosure(function.local, all))?;
+        let called = self.assign("called", ty, Value::CallClosure(function.local()?, all))?;
         self.check_stop_of(effects)?;
         self.came_back(called)
     }
@@ -160,7 +205,10 @@ impl Lowering<'_, '_> {
             for ty in &used.types {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
-            hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+            hidden.push(
+                self.assign("types", Ty::Unit, Value::Types(bits))?
+                    .local()?,
+            );
         }
         for position in self.context.type_texts.of(used.function).to_vec() {
             let argument = self.type_argument((used.function, names), used, position)?;

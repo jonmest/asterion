@@ -21,6 +21,7 @@ pub(super) enum Source<'function> {
 pub(super) struct Sources<'function> {
     of: BTreeMap<LocalId, Vec<Source<'function>>>,
     statics: &'function [Static],
+    blank: StaticId,
 }
 
 /// The functions whose closures a local can hold.
@@ -32,10 +33,15 @@ pub(super) struct Held {
 }
 
 impl<'function> Sources<'function> {
-    pub(super) fn of(function: &'function Function, statics: &'function [Static]) -> Self {
+    pub(super) fn of(
+        function: &'function Function,
+        statics: &'function [Static],
+        blank: StaticId,
+    ) -> Self {
         let mut sources = Self {
             of: BTreeMap::new(),
             statics,
+            blank,
         };
         for parameter in &function.parameters {
             sources.add(*parameter, Source::Outside);
@@ -92,6 +98,9 @@ impl<'function> Sources<'function> {
     pub(super) fn held(&self, local: LocalId) -> Held {
         let mut held = Held::default();
         for (_, source) in self.roots(local) {
+            if self.is_blank(source) {
+                continue;
+            }
             let function = if let Source::Value(value) = source {
                 self.function_of(value)
             } else {
@@ -105,6 +114,12 @@ impl<'function> Sources<'function> {
             }
         }
         held
+    }
+
+    /// The placeholder that stands for a field of a variant that has no such field, which no way that reads the
+    /// field goes by.
+    pub(super) fn is_blank(&self, source: Source<'_>) -> bool {
+        matches!(source, Source::Value(Value::Static(id)) if *id == self.blank)
     }
 
     fn function_of(&self, value: &Value) -> Option<FunctionId> {

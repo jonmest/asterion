@@ -4,7 +4,12 @@
 import std/encoding/error (DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong)
 import std/encoding/inner/near (hint)
 import std/encoding/shape (Shape)
-import std/encoding/value (Decode, Shaped, Value, expected)
+import std/encoding/value (Decode, Shaped, Value, ValueReader, expected)
+
+/// Reads a value of a type from a reader, for the code that `deriving` writes.
+pub(pkg) fn read_one[T: Decode, R: ValueReader](reader: R) -> Option[T] {
+  T.read(reader)
+}
 
 /// The shape of the type that the function takes.
 pub(pkg) fn shape_of[T: Shaped](_type: fn(T) -> Unit) -> Shape {

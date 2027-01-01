@@ -17,17 +17,14 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let mut locals = Vec::new();
         for argument in arguments {
-            locals.push(self.expression(*argument)?.local);
+            locals.push(self.expression(*argument)?.local()?);
         }
         locals.push(self.handlers_or_zero(effects)?);
         let ended = self.local("ended", Class::Number)?;
         let call = Value::Runtime(RuntimeFunction::GrpcCallHandler, locals);
         self.emit(Statement::Let(ended, call));
         self.check_stop_of(effects)?;
-        Ok(Valued {
-            local: ended,
-            ty: Ty::Bool,
-        })
+        Ok(Valued::one(ended, Ty::Bool))
     }
 
     /// A function of a call of gRPC, with its arguments.
@@ -42,7 +39,10 @@ impl Lowering<'_, '_> {
             GrpcOperation::Done => (RuntimeFunction::GrpcDone, Ty::Bool),
             GrpcOperation::Head => (RuntimeFunction::GrpcHead, object()),
             GrpcOperation::Panic => {
-                let locals = values.iter().map(|value| value.local).collect();
+                let locals = values
+                    .iter()
+                    .map(Valued::local)
+                    .collect::<Lowered<Vec<_>>>()?;
                 return self.assign(
                     "panic",
                     object(),
@@ -50,7 +50,10 @@ impl Lowering<'_, '_> {
                 );
             }
             GrpcOperation::Stop | GrpcOperation::Trail => {
-                let locals = values.iter().map(|value| value.local).collect();
+                let locals = values
+                    .iter()
+                    .map(Valued::local)
+                    .collect::<Lowered<Vec<_>>>()?;
                 let function = if operation == GrpcOperation::Stop {
                     RuntimeFunction::GrpcStop
                 } else {
@@ -59,7 +62,10 @@ impl Lowering<'_, '_> {
                 return self.runtime_nothing(function, locals);
             }
         };
-        let locals = values.iter().map(|value| value.local).collect();
+        let locals = values
+            .iter()
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
         self.waits(runtime, locals, ty)
     }
 }

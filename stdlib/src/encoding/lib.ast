@@ -24,9 +24,20 @@
 
 import std/encoding/basic
 import std/encoding/collections
+import std/encoding/tuples
 
 /// Values, and types of the program
-pub import std/encoding/value (Value, Codec, Encode, Decode, Shaped, expected, outside_names)
+pub import std/encoding/value (
+  Value,
+  Codec,
+  Encode,
+  Decode,
+  Shaped,
+  ValueReader,
+  ValueWriter,
+  expected,
+  outside_names,
+)
 pub import std/encoding/number (Number)
 pub import std/encoding/quoted (Quoted)
 pub import std/encoding/shape (Shape)

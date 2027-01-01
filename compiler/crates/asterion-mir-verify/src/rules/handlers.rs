@@ -229,7 +229,7 @@ impl<'program> Handlers<'_, 'program> {
             }
             Value::Runtime(_, arguments) => self.runtime(local, value, arguments, place),
             Value::Static(object) => self.static_object(local, *object, place),
-            Value::Array(elements) => {
+            Value::Array(elements) | Value::ArrayWide { elements, .. } => {
                 self.nobody_keeps(elements, place);
                 self.no_handler(local, place);
             }
@@ -248,6 +248,7 @@ impl<'program> Handlers<'_, 'program> {
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => self.no_handler(local, place),
         }

@@ -21,13 +21,14 @@ the other, in one group. For each function, two steps go round until nothing cha
 
 | File | What it does |
 |---|---|
-| `known.rs`, `simpler.rs` | Replaces what is known: a copy, a field or the variant of an object that the function made, a call of a closure that it made, a handler that it made, an `if` whose condition is known |
+| `known.rs`, `simpler.rs` | Replaces what is known: a copy, a field or the variant of an object that the function made, a call of a closure that it made, a handler that it made, an `if` whose condition is known, and a comparison that a branch has already asked |
 | `masks.rs` | Writes the remainder of a number without a sign by a power of two as its lowest bits, which cannot panic |
 | `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
 | `place.rs` | Lets a local begin where it gets its value |
 | `thread.rs` | Moves a `match` into the branches that say which variant they give |
 | `made/later.rs` | Makes an object in the one branch that uses it, if nothing on the way there can tell |
-| `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals. A step that takes an array out of such an object takes it out of the local |
+| `words.rs`, `known.rs` | Finds the class of a value whose class depends on a word of type bits, when every word that reaches it says the same kind at that bit |
+| `groups/`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals. A closure whose objects all have the same function is made again where one leaves. A step that takes an array out of such an object takes it out of the local |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
 After that come the loops that fill an array, in `src/loops/` (decision 0124). The callers of a function get its code
@@ -35,7 +36,7 @@ without this, because they may know more about its arrays.
 
 | File | What it does |
 |---|---|
-| `held.rs`, `held/trial.rs`, `held/sources.rs`, `held/steady.rs` | Knows which function a variable of a loop holds, as a stream does, and takes apart what it calls |
+| `held.rs`, `held/trial.rs`, `held/sources.rs`, `held/steady.rs` | Knows which function a variable of a loop holds, as a stream does, and takes apart what it calls. A function with a loop comes to its call if it gets a known function or object, and a closure whose step already holds one function comes to its call as well |
 | `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away |
 | `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds |
 | `join/again.rs`, `join/quiet.rs`, `join/limits.rs` | Lets a joined loop that would panic jump out, so that the loops run again as they were and panic as before |

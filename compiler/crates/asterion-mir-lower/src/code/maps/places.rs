@@ -83,15 +83,16 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let (map, key) = (self.expression(*map)?, self.expression(*key)?);
+        self.forbid_flat_map(&map.ty)?;
         if self.is_hashed(&map.ty) {
             let order = self.order_of_keys(&key.ty, order)?;
             let kinds = self.kinds(&map.ty)?;
-            let locals = vec![map.local, key.local, order, kinds];
+            let locals = vec![map.local()?, key.local()?, order, kinds];
             let place = Value::Runtime(RuntimeFunction::MapFind, locals);
             return self.assign("place", Ty::Integer(Integer::Usize), place);
         }
         let compares = self.compares(*compare, &key.ty)?;
-        let locals = vec![map.local, key.local, compares.function, compares.how];
+        let locals = vec![map.local()?, key.local()?, compares.function, compares.how];
         let place = Value::Runtime(RuntimeFunction::MapFind, locals);
         self.assign("place", Ty::Integer(Integer::Usize), place)
     }
@@ -129,7 +130,8 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let (map, place) = (self.expression(*map)?, self.expression(*place)?);
-        Ok((map.ty, vec![map.local, place.local]))
+        let ty = map.ty.clone();
+        Ok((ty, vec![map.local()?, place.local()?]))
     }
 
     /// A map with a change, which is made in place if it is the variable's own and nothing else has the map.
@@ -143,8 +145,14 @@ impl Lowering<'_, '_> {
         // The place, the key, and the value. What is after them is the order of the keys.
         let (rest, order) = rest.split_at(rest.len().min(3));
         let (map, others) = self.changed_and_others(reached, *first, rest)?;
-        let mut values = vec![map.local];
-        values.extend(others.iter().map(|other| other.local));
+        self.forbid_flat_map(&map.ty)?;
+        let mut values = vec![map.local()?];
+        values.extend(
+            others
+                .iter()
+                .map(Valued::local)
+                .collect::<Lowered<Vec<_>>>()?,
+        );
         if let [_, key, _] = others.as_slice()
             && self.is_hashed(&map.ty)
         {
@@ -154,7 +162,10 @@ impl Lowering<'_, '_> {
             for ty in [&key.ty, &value.ty] {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
-            values.push(self.assign("kinds", Ty::Unit, Value::Types(bits))?.local);
+            values.push(
+                self.assign("kinds", Ty::Unit, Value::Types(bits))?
+                    .local()?,
+            );
         }
         if reached == Reached::Owned {
             self.empty_place(*first)?;

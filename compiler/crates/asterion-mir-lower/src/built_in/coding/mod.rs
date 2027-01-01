@@ -32,7 +32,10 @@ impl Lowering<'_, '_> {
             CodingOperation::HtmlPlain => (RuntimeFunction::TextHtmlPlain, Ty::Bool),
             CodingOperation::InBase => (RuntimeFunction::DigitsInBase, Ty::String),
         };
-        let locals = values.iter().map(|value| value.local).collect();
+        let locals = values
+            .iter()
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
         self.assign("coded", ty, Value::Runtime(runtime, locals))
     }
 }

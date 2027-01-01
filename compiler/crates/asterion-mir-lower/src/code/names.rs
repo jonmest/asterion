@@ -114,7 +114,7 @@ impl Lowering<'_, '_> {
         }
         let declared = &self.body.variables[variable];
         let (name, ty) = (declared.name.clone(), declared.ty.clone());
-        Ok(self.assign(&name, ty, Value::Copy(local))?.local)
+        self.assign(&name, ty, Value::Copy(local))?.local()
     }
 
     /// For a debugger, a variable at the end of a block has code of its own, so that a step stops at
@@ -125,7 +125,8 @@ impl Lowering<'_, '_> {
             return Ok(value);
         }
         self.at_code(id, |this| {
-            this.assign("result", value.ty, Value::Copy(value.local))
+            let local = value.local()?;
+            this.assign("result", value.ty, Value::Copy(local))
         })
     }
 

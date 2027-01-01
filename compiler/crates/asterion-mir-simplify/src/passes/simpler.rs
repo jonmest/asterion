@@ -136,6 +136,15 @@ impl Known<'_> {
         compared: Compared,
         [left, right]: [LocalId; 2],
     ) -> Option<Value> {
+        let same = Value::Compare {
+            operator,
+            compared,
+            left,
+            right,
+        };
+        if let Some(number) = self.fact(&same) {
+            return Some(Value::Number(number));
+        }
         let is_not = operator == Comparison::NotEqual;
         if !is_not && operator != Comparison::Equal {
             return None;

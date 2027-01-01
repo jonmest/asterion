@@ -109,7 +109,14 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
             fields: arguments, ..
         }
         | Value::Closure(_, arguments)
-        | Value::Array(arguments) => arguments.iter_mut().collect(),
+        | Value::Array(arguments)
+        | Value::ArrayWide {
+            elements: arguments,
+            ..
+        } => arguments.iter_mut().collect(),
+        Value::ElementWide {
+            array, position, ..
+        } => vec![array, position],
         Value::CallClosure(first, others) => [first].into_iter().chain(others).collect(),
         Value::Types(bits) => {
             let from = bits.iter_mut().filter_map(|bit| match bit {

@@ -1,37 +1,16 @@
 //! How the values of a type lie in memory: as one number, as an object, or flat in words.
 
-use asterion_core::{Definition, FieldType, Ty};
+use asterion_core::{Definition, Ty};
 use asterion_mir::{Class, TypeBit};
 
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::statics;
 use crate::types::{self, TypeScope};
 
-/// The largest number of words that a flat value takes.
-pub(crate) const MOST_WORDS: u8 = 4;
-
+use super::flat::Flat;
 use super::number_shape::NumberShape;
 
-/// One field of a flat record or tuple.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct FlatField {
-    /// Where the first word of the field is, counted from zero.
-    pub(crate) offset: u8,
-    /// What the field is.
-    pub(crate) layout: Layout,
-}
-
-/// A record or tuple whose fields are numbers, side by side in words.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Flat {
-    /// How many words it takes, from one to four.
-    pub(crate) words: u8,
-    /// The kind of number in each word.
-    pub(crate) leaves: Box<[NumberShape]>,
-    /// Where each field is and what it is.
-    pub(crate) fields: Box<[FlatField]>,
-}
+pub use super::flat::FlatKey;
 
 /// How a type's values are represented.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,23 +51,6 @@ impl Layout {
             | Layout::Function { .. }
             | Layout::Dynamic(_) => 1,
         }
-    }
-
-    /// The kind of number in each word, if the value is scalar or flat.
-    pub(crate) fn leaves(&self) -> Vec<NumberShape> {
-        match self {
-            Layout::Scalar(shape) => vec![*shape],
-            Layout::Flat(flat) => flat.leaves.to_vec(),
-            Layout::Object { .. }
-            | Layout::Array { .. }
-            | Layout::Function { .. }
-            | Layout::Dynamic(_) => Vec::new(),
-        }
-    }
-
-    /// Whether the value is a number or flat, not an object.
-    pub(crate) fn is_number(&self) -> bool {
-        matches!(self, Layout::Scalar(_) | Layout::Flat(_))
     }
 
     /// The class of a local that holds a value of this layout.
@@ -144,6 +106,63 @@ impl Context<'_> {
         self.layout_of_inside(ty, scope, &mut Vec::new())
     }
 
+    /// Whether a flat two-word type was turned off after a place that cannot hold it.
+    pub(crate) fn flat_is_disabled(&self, key: &FlatKey) -> bool {
+        self.disabled_flats.contains(key)
+    }
+
+    /// The flat layout of a type of two words, if it is one.
+    pub(crate) fn flat_layout(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Option<Flat>> {
+        Ok(match self.layout_of(ty, scope)? {
+            Layout::Flat(flat) if flat.words == 2 => Some(flat),
+            Layout::Scalar(_)
+            | Layout::Flat(_)
+            | Layout::Object { .. }
+            | Layout::Array { .. }
+            | Layout::Function { .. }
+            | Layout::Dynamic(_) => None,
+        })
+    }
+
+    /// Where a field starts in words, how many words it takes, and its type.
+    pub(crate) fn field_words(
+        &self,
+        ty: &Ty,
+        variant: Option<&str>,
+        name: &str,
+        scope: &TypeScope,
+    ) -> Lowered<(u32, u32, Ty)> {
+        let layout = self.fields_of(ty, variant)?;
+        let (position, ty) = layout.field(name)?;
+        let position = usize::try_from(position).unwrap_or(usize::MAX);
+        let mut offset = 0u32;
+        for field in layout.fields.iter().take(position) {
+            let part = self.declared(&field.ty, layout.parameters, &layout.arguments)?;
+            offset = offset.saturating_add(u32::from(self.layout_of(&part, scope)?.words()));
+        }
+        let words = u32::from(self.layout_of(&ty, scope)?.words());
+        Ok((offset, words, ty))
+    }
+
+    /// Where element `position` of a tuple starts in words.
+    pub(crate) fn tuple_offset(
+        &self,
+        parts: &[Ty],
+        position: usize,
+        scope: &TypeScope,
+    ) -> Lowered<(u32, u32, Ty)> {
+        let ty = parts
+            .get(position)
+            .cloned()
+            .ok_or(Problem::Broken("a tuple has no such element"))?;
+        let mut offset = 0u32;
+        for part in parts.iter().take(position) {
+            offset = offset.saturating_add(u32::from(self.layout_of(part, scope)?.words()));
+        }
+        let words = u32::from(self.layout_of(&ty, scope)?.words());
+        Ok((offset, words, ty))
+    }
+
     /// The layout of a type, with the types around it that lead to it.
     fn layout_of_inside(
         &self,
@@ -154,13 +173,21 @@ impl Context<'_> {
         if around.contains(ty) {
             return self.single_layout(ty, scope, around);
         }
+        if self.naming.is_none()
+            && let Ty::Named { id, arguments, .. } = ty
+        {
+            self.disable_generic_tuples(*id, arguments)?;
+        }
         if self.naming.is_none() {
             if let Some(layout) = self.single_field_inside(ty, scope, around)? {
                 return Ok(layout);
             }
-            if let Some(layout) = self.flat_value(ty, scope, &mut Vec::new())?
+            if let Some(layout) = self.flat_value(ty, scope)?
                 && let Layout::Flat(flat) = &layout
-                && flat.words == 1
+                && flat
+                    .key
+                    .as_ref()
+                    .is_some_and(|key| !self.flat_is_disabled(key))
             {
                 return Ok(layout);
             }
@@ -256,7 +283,7 @@ impl Context<'_> {
 }
 
 /// The layout of a type parameter or a chosen type.
-fn position_layout(ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
+pub(crate) fn position_layout(ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
     let position = match ty {
         Ty::Parameter(name) => scope
             .names
@@ -299,147 +326,4 @@ fn position_layout(ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
         return Err(Problem::Broken("bits are missing"));
     }
     Ok(Layout::Dynamic(scope.bit(position)?))
-}
-
-impl Context<'_> {
-    /// The flat layout of a value when it is only made of numbers, or `None` if it has an object or is too large.
-    fn flat_value(
-        &self,
-        ty: &Ty,
-        scope: &TypeScope,
-        around: &mut Vec<Ty>,
-    ) -> Lowered<Option<Layout>> {
-        if let Some(shape) = NumberShape::of(ty) {
-            return Ok(Some(Layout::Scalar(shape)));
-        }
-        if around.contains(ty) {
-            return Ok(None);
-        }
-        match ty {
-            Ty::Named { id, arguments, .. } => {
-                let declaration = self.declaration(*id)?;
-                match &declaration.definition {
-                    Definition::Wrapper(inner) => {
-                        let inner =
-                            self.declared(inner, &declaration.type_parameters, arguments)?;
-                        self.flat_value(&inner, scope, around)
-                    }
-                    Definition::Record(fields) => {
-                        if !declaration.type_parameters.is_empty() {
-                            return Ok(None);
-                        }
-                        let fields = Fields {
-                            list: fields,
-                            names: &declaration.type_parameters,
-                            arguments,
-                        };
-                        around.push(ty.clone());
-                        let result = self.flat_fields(fields, scope, around)?;
-                        around.pop();
-                        Ok(result)
-                    }
-                    Definition::Sum(_) => Ok(None),
-                }
-            }
-            Ty::Tuple(parts) => self.flat_tuple(parts, scope, around),
-            Ty::Parameter(_) | Ty::Associated(_) => {
-                let layout = position_layout(ty, scope)?;
-                Ok((layout.is_number() && !layout.is_dynamic()).then_some(layout))
-            }
-            Ty::Integer(_)
-            | Ty::Float(_)
-            | Ty::Char
-            | Ty::Bool
-            | Ty::Unit
-            | Ty::Never
-            | Ty::String
-            | Ty::Array(_)
-            | Ty::Function { .. }
-            | Ty::Row(_)
-            | Ty::Effect { .. } => Ok(None),
-        }
-    }
-
-    /// The flat layout of a tuple that is only made of numbers.
-    fn flat_tuple(
-        &self,
-        parts: &[Ty],
-        scope: &TypeScope,
-        around: &mut Vec<Ty>,
-    ) -> Lowered<Option<Layout>> {
-        if parts.is_empty() || parts.iter().any(statics::has_parameter) {
-            return Ok(None);
-        }
-        let fields: Vec<FieldType> = parts
-            .iter()
-            .enumerate()
-            .map(|(position, ty)| FieldType {
-                name: format!("_{position}"),
-                ty: ty.clone(),
-            })
-            .collect();
-        self.flat_parts(&fields, scope, around)
-    }
-
-    /// The flat layout of a record's fields.
-    fn flat_fields(
-        &self,
-        fields: Fields<'_>,
-        scope: &TypeScope,
-        around: &mut Vec<Ty>,
-    ) -> Lowered<Option<Layout>> {
-        if fields.list.is_empty() {
-            return Ok(None);
-        }
-        let mut resolved = Vec::new();
-        for field in fields.list {
-            let ty = self.declared(&field.ty, fields.names, fields.arguments)?;
-            resolved.push(FieldType {
-                name: field.name.clone(),
-                ty,
-            });
-        }
-        self.flat_parts(&resolved, scope, around)
-    }
-
-    /// The flat layout of fields that are all numbers.
-    fn flat_parts(
-        &self,
-        fields: &[FieldType],
-        scope: &TypeScope,
-        around: &mut Vec<Ty>,
-    ) -> Lowered<Option<Layout>> {
-        let mut placed = Vec::new();
-        let mut leaves = Vec::new();
-        for field in fields {
-            let Some(layout) = self.flat_value(&field.ty, scope, around)? else {
-                return Ok(None);
-            };
-            let words = layout.words();
-            let offset = u8::try_from(leaves.len()).unwrap_or(u8::MAX);
-            let end = u32::from(offset).saturating_add(u32::from(words));
-            if end > u32::from(MOST_WORDS) {
-                return Ok(None);
-            }
-            leaves.extend(layout.leaves());
-            placed.push(FlatField { offset, layout });
-        }
-        let words = u8::try_from(leaves.len()).unwrap_or(u8::MAX);
-        if words == 0 || words > MOST_WORDS {
-            return Ok(None);
-        }
-        Ok(Some(Layout::Flat(Flat {
-            words,
-            leaves: leaves.into(),
-            fields: placed.into(),
-        })))
-    }
-}
-
-/// A record's fields and the types that its declaration's parameters stand for.
-#[derive(Clone, Copy)]
-struct Fields<'fields> {
-    list: &'fields [FieldType],
-    names: &'fields [String],
-    arguments: &'fields [Ty],
 }

@@ -147,6 +147,82 @@ fn a_variable_that_can_be_more_is_asked_each_time() {
     );
 }
 
+// [ARC-11]
+#[test]
+fn a_comparison_that_a_branch_has_known_is_not_asked_again() {
+    let body = vec![
+        passes::define(2, equal(0, 1)),
+        passes::when(
+            2,
+            vec![
+                passes::define(3, equal(0, 1)),
+                passes::when(
+                    3,
+                    vec![
+                        passes::define(4, Value::Number(1)),
+                        Statement::Return(passes::l(4)),
+                    ],
+                    vec![
+                        passes::define(5, Value::Number(2)),
+                        Statement::Return(passes::l(5)),
+                    ],
+                ),
+            ],
+            vec![
+                passes::define(6, Value::Number(3)),
+                Statement::Return(passes::l(6)),
+            ],
+        ),
+    ];
+    let main = passes::function("main", 2, "first second outer inner one two three", body);
+    let program = passes::simplified(vec![main]);
+    let text = program.functions.first().unwrap().to_string();
+    assert_eq!(text.matches("compare").count(), 1, "{text}");
+    assert!(!text.contains("number 2"), "{text}");
+    assert!(
+        text.contains("number 1") && text.contains("number 3"),
+        "{text}"
+    );
+}
+
+// [ARC-11]
+#[test]
+fn a_comparison_that_a_branch_has_refused_is_known_false_inside() {
+    let body = vec![
+        passes::define(2, equal(0, 1)),
+        passes::when(
+            2,
+            vec![
+                passes::define(4, Value::Number(1)),
+                Statement::Return(passes::l(4)),
+            ],
+            vec![
+                passes::define(3, equal(0, 1)),
+                passes::when(
+                    3,
+                    vec![
+                        passes::define(5, Value::Number(2)),
+                        Statement::Return(passes::l(5)),
+                    ],
+                    vec![
+                        passes::define(6, Value::Number(3)),
+                        Statement::Return(passes::l(6)),
+                    ],
+                ),
+            ],
+        ),
+    ];
+    let main = passes::function("main", 2, "first second outer inner one two three", body);
+    let program = passes::simplified(vec![main]);
+    let text = program.functions.first().unwrap().to_string();
+    assert_eq!(text.matches("compare").count(), 1, "{text}");
+    assert!(!text.contains("number 2"), "{text}");
+    assert!(
+        text.contains("number 1") && text.contains("number 3"),
+        "{text}"
+    );
+}
+
 /// The variable has the one reference of the stop once it was set, so what reads the variable must not read the stop.
 // [ARC-19], [EFF-13]
 #[test]
@@ -231,4 +307,40 @@ fn a_remainder_with_a_sign_or_by_another_number_stays() {
         let text = remainder(number, divisor);
         assert!(text.contains("remainder"), "{text}");
     }
+}
+
+// [ARC-11]
+#[test]
+fn a_comparison_of_a_variable_that_changes_is_asked_again() {
+    let body = vec![
+        passes::define(5, Value::Number(7)),
+        passes::define(2, equal(0, 1)),
+        passes::when(
+            2,
+            vec![
+                Statement::Set(passes::l(0), passes::l(5)),
+                passes::define(3, equal(0, 1)),
+                passes::when(
+                    3,
+                    vec![
+                        passes::define(4, Value::Number(1)),
+                        Statement::Return(passes::l(4)),
+                    ],
+                    vec![
+                        passes::define(6, Value::Number(2)),
+                        Statement::Return(passes::l(6)),
+                    ],
+                ),
+            ],
+            vec![
+                passes::define(7, Value::Number(3)),
+                Statement::Return(passes::l(7)),
+            ],
+        ),
+    ];
+    let locals = "first second outer inner one changed two three";
+    let main = passes::function("main", 2, locals, body);
+    let program = passes::simplified(vec![main]);
+    let text = program.functions.first().unwrap().to_string();
+    assert_eq!(text.matches("compare").count(), 2, "{text}");
 }

@@ -298,6 +298,59 @@ fn a_function_value_that_reads_a_variable_sees_each_change_of_it() {
     assert_writes("reads", "", main, "[1, 11, 11, 21, 21, 31]\n");
 }
 
+/// A function of a trait that an implementation does not write itself gives back a value of a type that the
+/// implementation chooses. Where the generic function that calls it comes to its call, the value that nobody reads is
+/// still let go of.
+// [ARC-11], [ARC-14], [TYP-34]
+#[test]
+fn an_object_that_a_trait_gives_back_is_dropped_where_the_function_is_inlined() {
+    let declarations = "trait Pick {
+  type Out
+  fn extra(self) -> Self.Out
+  fn pick(self, other: Self.Out) -> Self.Out { other }
+}
+
+impl Pick for i32 {
+  type Out = String
+  fn extra(self) -> String { \"x${self}\" }
+}
+
+fn through[T: Pick](items: Array[T]) -> i32 {
+  let mut count = 0
+  for item in items {
+    let extra = Pick.extra(item)
+    let _ = Pick.pick(item, extra)
+    count += 1
+  }
+  count
+}";
+    let main = "  print_line(\"${through([1, 2])}\")";
+    assert_writes("pick", declarations, main, "2\n");
+}
+
+/// A function of a trait with a type parameter of its own gives a value of that type back. Where a generic function
+/// that calls it comes to its call, the object that nobody reads is still let go of.
+// [ARC-11], [ARC-14], [TYP-34]
+#[test]
+fn an_object_that_a_generic_trait_function_gives_back_is_dropped_where_it_is_inlined() {
+    let declarations = "trait Pick {
+  fn pick[U](self, value: U) -> U { value }
+}
+
+impl Pick for i32 {}
+
+fn through[T: Pick + Display](items: Array[T]) -> i32 {
+  let mut count = 0
+  for item in items {
+    let _ = Pick.pick(item, \"x${item}\")
+    count += 1
+  }
+  count
+}";
+    let main = "  print_line(\"${through([1, 2])}\")";
+    assert_writes("pick_generic", declarations, main, "2\n");
+}
+
 // [EFF-06], [PRG-120]
 #[test]
 fn the_same_stream_gives_the_same_value_each_time() {

@@ -44,6 +44,7 @@ pub(crate) fn replace(function: &mut Function, statics: &[Static]) -> bool {
         locals: &mut function.locals,
         read: BTreeMap::new(),
         learned: Vec::new(),
+        facts: Vec::new(),
         has_changed: false,
     };
     let Block(body) = known.block(body);
@@ -70,6 +71,8 @@ pub(crate) struct Known<'function> {
     read: BTreeMap<(LocalId, Read), LocalId>,
     /// The locals of which a branch taught a number, with what was known before.
     learned: Vec<(LocalId, Option<Value>)>,
+    /// What a branch that goes on taught about a comparison.
+    facts: Vec<(Value, u64)>,
     has_changed: bool,
 }
 
@@ -242,10 +245,35 @@ impl Known<'_> {
     /// A block that runs only if a local is a number.
     fn block_if(&mut self, local: LocalId, number: u64, block: Block) -> Block {
         let learned = self.learned.len();
+        let facts = self.facts.len();
+        let fact = self
+            .value(local)
+            .filter(|value| self.fixed_comparison(value))
+            .cloned();
+        if let Some(value) = fact {
+            self.facts.push((value, number));
+        }
         self.learn(local, number);
         let block = self.block(block);
         self.forget_from(learned);
+        self.facts.truncate(facts);
         block
+    }
+
+    /// Whether a value is a comparison of locals that never get another value.
+    fn fixed_comparison(&self, value: &Value) -> bool {
+        let Value::Compare { left, right, .. } = value else {
+            return false;
+        };
+        self.uses.is_fixed(*left) && self.uses.is_fixed(*right)
+    }
+
+    /// What a branch that goes on said about a comparison, if it did.
+    pub(crate) fn fact(&self, value: &Value) -> Option<u64> {
+        self.facts
+            .iter()
+            .rev()
+            .find_map(|(known, number)| (known == value).then_some(*number))
     }
 
     /// From here on, a local is a number, and so is what it says of others.
