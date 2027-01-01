@@ -1,0 +1,155 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/text_patterns.txt\"))"
+---
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { "/orders" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `"/orders"`: this pattern is a `String`, but the value is a `Path` (hint: write `path` directly before the text, as in `path"/a/${b}"`)
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { "/orders/${id}" => id, _ => "" } }
+=> main:5 error[EXP-68] `"/orders/${id}"`: this pattern is a `String`, but the value is a `Path` (hint: write `path` directly before the text, as in `path"/a/${b}"`)
+
+fn f(p: String) -> String { match p { "${name}@${host}" => name, _ => "" } }
+=> main:1 error[EXP-68] `"${name}@${host}"`: a pattern for a `String` cannot have a `${ }` (`split_once` and `strip_prefix` take a text apart)
+=> main:1 warning[ARC-21] `host`: `host` is never used; if that is on purpose, call it `_host`
+
+fn sql(text: Array[String], values: Array[i32]) -> i32 { values.len().to_i32() + text.len().to_i32() }
+fn f(p: i32) -> i32 { match p { sql"/a/${id}" => 1, _ => 2 } }
+=> main:2 error[EXP-68] `sql`: `sql` cannot be used in a pattern: it makes `i32`, which does not have the trait `Steps`
+=> main:2 warning[ARC-21] `id`: `id` is never used; if that is on purpose, call it `_id`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: String) -> String { match p { path"/a/${id}" => id, _ => "" } }
+=> main:5 error[EXP-13] `path"/a/${id}"`: this pattern is for the type `Path`, but the value has the type `String`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/files/${name}.json" => name, _ => "" } }
+=> main:5 error[EXP-68] `path"/files/${name}.json"`: a `${ }` has to be a whole step, from one `/` to the next
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `path"/orders/"`: a `/` at the end says nothing: write `path"/orders"`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"orders" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `path"orders"`: this text has to begin with `/`: write `path"/orders"`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders//new" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `path"/orders//new"`: there is an empty step in this text: write one `/` in place of `//`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/../new" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `path"/orders/../new"`: this text cannot have the step `..`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(id: i32) -> Path { path"/orders?id=${id}" }
+=> main:5 error[EXP-68] `path"/orders?id=${id}"`: a path ends before the `?`, so this text cannot have one: what comes after it is no step
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(id: i32) -> Path { path"/orders/${id}.json" }
+=> main:5 error[EXP-68] `path"/orders/${id}.json"`: a `${ }` has to be a whole step, from one `/` to the next
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/files/${..}/a" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `..`: `..` takes all steps that are left, so it has to come last
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> Path { path"/files/${..p}" }
+=> main:5 error[EXP-68] `..`: `..` in the `${ }` of a text is only for a pattern
+=> main:5 error[TYP-20] `p`: `Path` does not implement `Display` [line 2: add `deriving (Display)` to this type]
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/${1 + 2}" => 1, _ => 2 } }
+=> main:5 error[EXP-68] `1`: only a new name, `_`, or `..` can be in the `${ }` of a pattern
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/:id" => 1, path"/a/{id}" => 3, _ => 2 } }
+=> main:5 warning[EXP-68] `path"/orders/:id"`: `:id` is only the text `:id` here: write `${id}` for a value
+=> main:5 warning[EXP-68] `path"/a/{id}"`: `{id}` is only the text `{id}` here: write `${id}` for a value
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/a%20b" => 1, _ => 2 } }
+=> main:5 warning[EXP-68] `path"/a%20b"`: `%20` is only the text `%20` here: write the character itself
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path, id: String) -> String { match p { path"/orders/${id}" => id, _ => "" } }
+=> main:5 warning[EXP-68] `id`: `id` is a new name here, and not the `id` from before [line 5: the one from before]
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/orders/${id}" => id, path"/orders/new" => "new", _ => "" } }
+=> main:5 warning[EXP-15] `path"/orders/new"`: this arm never runs, because the arms before it already cover its values
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/orders/${id}" => id } }
+=> main:5 error[EXP-15] `match p { path"/orders/${id}" => id }`: this `match` does not cover `Path([])`, `Path([_, ..])`
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/files/${..rest}" => match rest { path"/${..}" => 1, path"/a" => 2 } } }
+=> main:5 error[EXP-15] `match p { path"/files/${..rest}" => match rest { path"/${..}" => 1, path"/a" => 2 } }`: this `match` does not cover `Path([])`, `Path([_, ..])`
+=> main:5 warning[EXP-15] `path"/a"`: this arm never runs, because the arms before it already cover its values
+
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/a/${id}/${id}" => id, _ => "" } }
+=> main:5 error[MOD-29] `id`: this pattern already has a variable called `id`

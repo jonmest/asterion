@@ -360,13 +360,13 @@ Each line there has the numbers of two programs: one without a server, and one w
 
 | | Costs nothing | Costs something |
 |---|---|---|
-| Arrays | `map`, `filter`, `fold`, `any`, `find`, and `enumerate`, against a loop, also several of them in a chain | `zip`, at the moment |
+| Arrays | `map`, `filter`, `fold`, `any`, `find`, `enumerate`, and `zip`, against a loop, also several of them in a chain | |
 | Effects | A clause that answers, one with a state, and one that leaves | A little, if the function with the effect is not put in place |
 | `Option`, `Result`, `Fail` | `map`, `unwrap_or`, and a failure, in a function that is put in place | An `Option` that comes back from a function that is not put in place, a little. A failure there has to find who takes it, and its `Result` is an object |
 | Records | Changing one in a loop, taking it apart, passing it on, and a pair as the result of a function | |
 | Others | Traits, opaque types, closures, `with`, `defer`, default values, a text with values in it | A loop over a `Map`, against one over an array. A `Stream`, against a loop. A format that gets one part after the other |
 
-`ASTERION_COSTS_WRITE=1` in front of the test `an_abstraction_costs_what_it_costs_by_hand` writes the numbers of today.
+`just costs-write` writes the numbers of today.
 
 ### Switches for people who work on the compiler
 | Variable | What it does |

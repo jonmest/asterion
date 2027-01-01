@@ -116,6 +116,20 @@ const NO_HOLE: &str = "`?` is written after a call that can fail; for code that 
 
 /// Reads a string. If its end is missing, the lexer has already said so.
 pub(super) fn string(p: &mut Parser<'_>) -> Completed {
+    string_with(p, |p| {
+        if p.at(SyntaxKind::DotDot) {
+            p.error(
+                SpecRule::EXP_68,
+                "`..` in the `${ }` of a text is only for a pattern",
+            );
+            p.bump();
+        }
+        p.within(Context::BLOCK, expressions::any_expr);
+    })
+}
+
+/// Reads a string in which `inside` reads what is in each `${ }`.
+pub(super) fn string_with(p: &mut Parser<'_>, inside: impl Fn(&mut Parser<'_>)) -> Completed {
     let string = p.start();
     let quote = p.current();
     p.bump();
@@ -123,7 +137,7 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
         if p.at(SyntaxKind::InterpolationStart) {
             let interpolation = p.start();
             p.bump();
-            p.within(Context::BLOCK, expressions::any_expr);
+            inside(p);
             if !p.eat(SyntaxKind::InterpolationEnd) {
                 if p.at(SyntaxKind::Colon) {
                     p.error(SpecRule::GRM_21, NO_FORMAT);

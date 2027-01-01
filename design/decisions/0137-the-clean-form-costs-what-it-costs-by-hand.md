@@ -11,7 +11,8 @@ People should write clean code and not pay for it: a chain of functions, an effe
 **Each abstraction stands beside the same thing written by hand, and both are counted.** `tests/abstractions/` has a file for each subject. `map_clean` is what people like to write, and `map_by_hand` is what a good programmer writes to be fast, in Asterion and without a trick. A test runs both, compares what they give, and counts the instructions and the objects for one more element.
 
 - **The clean form may take a twentieth more,** and no object more. If it takes no more instructions but makes more objects, its line says why, and there may never be more of them than that.
-- **What costs more today is a debt.** Its line in `costs.txt` has the numbers and says why. It may only get smaller, and a debt that is paid has to leave the line. So the test is green from the first day and tells the truth.
+- **What costs more today is a debt.** Its line in `costs.txt` has the numbers and says why. It may only get smaller. So the test is green from the first day and tells the truth.
+- **What gets cheaper passes everywhere,** so that nobody turns the tests red for others with something good. `just test` shows it, and `just check`, which runs before a release, asks for new numbers: `just costs-write`.
 - **A new abstraction of the language or the library gets a pair.**
 - **The same holds in a program with a server.** There a panic ends only a request, so every call can be stopped, and more has to be kept for it. Compiled code differs in all functions, so each line has the numbers of both kinds of program, with the same rule for both.
 

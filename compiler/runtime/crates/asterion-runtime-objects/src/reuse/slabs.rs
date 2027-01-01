@@ -7,11 +7,12 @@
 //! batches, under one lock for each class, so a thread that frees what another one made does not
 //! take a lock for each block.
 
+use std::ops::Range;
 use std::ptr;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, PoisonError};
 
-use crate::reuse::watched;
+use crate::reuse::{idle, pages, watched};
 use crate::{checks, dumps, upward};
 
 /// The step between small size classes, which is also the alignment of every block.
@@ -37,7 +38,7 @@ const SMALL_POWER: u32 = (STEP * SMALL).ilog2();
 
 /// The bytes of a slab, which is aligned to them. Miri takes long for memory, so it has small ones, in which the
 /// largest classes have no place.
-const SLAB: usize = if cfg!(miri) { 64 } else { 256 } * 1024;
+pub(super) const SLAB: usize = if cfg!(miri) { 64 } else { 256 } * 1024;
 
 /// The bytes of the region: address space only, until blocks are used.
 const REGION: usize = if cfg!(miri) {
@@ -52,13 +53,17 @@ const REFUSED: &[u8] = b"error: `ASTERION_CHECK_OBJECTS` is set, but the system 
     uses, write `systemd-run --user --scope -p MemoryMax=8G` before the command\n";
 
 /// How many slabs the region has.
-const SLABS: usize = REGION / SLAB;
+pub(super) const SLABS: usize = REGION / SLAB;
 
 /// The class of each slab that was handed out, plus one; 0 for one that was not.
 static CLASS_OF: [AtomicU8; SLABS] = [const { AtomicU8::new(0) }; SLABS];
 
-/// How many slabs were handed out.
+/// How many slabs were handed out, also those that were given back since.
 static USED: AtomicUsize = AtomicUsize::new(0);
+
+/// What `CLASS_OF` says of a slab that was given back, and how many of them there are.
+const GIVEN_BACK: u8 = u8::MAX;
+static BACK: AtomicUsize = AtomicUsize::new(0);
 
 /// The class that serves a request of `bytes` bytes, if one does.
 pub(crate) fn class_for(bytes: usize) -> Option<usize> {
@@ -193,11 +198,91 @@ pub(crate) fn class_of(block: *mut u8) -> Option<usize> {
 /// or the system refused it.
 pub(crate) fn new_slab(class: usize) -> Option<(*mut u8, *mut u8)> {
     let base = region()?;
-    let index = USED.fetch_add(1, Ordering::Relaxed);
-    let noted = CLASS_OF.get(index)?;
-    noted.store(u8::try_from(class + 1).ok()?, Ordering::Release);
+    let class = u8::try_from(class + 1).ok()?;
+    let index = if let Some(index) = used_before(class) {
+        index
+    } else {
+        let index = USED.fetch_add(1, Ordering::Relaxed);
+        CLASS_OF.get(index)?.store(class, Ordering::Release);
+        index
+    };
     let start = base.wrapping_add(index * SLAB);
     Some((start, start.wrapping_add(SLAB)))
+}
+
+/// A slab that was given back, which is one of this class from now on.
+fn used_before(class: u8) -> Option<usize> {
+    if BACK.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
+    let slabs = CLASS_OF.get(..used())?;
+    let index = slabs.iter().position(|noted| {
+        noted.load(Ordering::Relaxed) == GIVEN_BACK
+            && noted
+                .compare_exchange(GIVEN_BACK, class, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+    })?;
+    BACK.fetch_sub(1, Ordering::Relaxed);
+    Some(index)
+}
+
+/// How many slabs there were at most.
+pub(super) fn used() -> usize {
+    USED.load(Ordering::Relaxed).min(SLABS)
+}
+
+/// How many blocks a slab of a class has.
+pub(super) fn blocks_in_one(class: usize) -> usize {
+    SLAB / size(class)
+}
+
+/// A slab, by its number in the region.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Slab(pub(super) usize);
+
+impl Slab {
+    /// The one after all others, where there is none to name.
+    const NONE: Self = Self(SLABS);
+}
+
+/// The slab of a block.
+pub(super) fn slab_of(block: *mut u8) -> Option<Slab> {
+    let offset = block.addr().wrapping_sub(BASE.load(Ordering::Relaxed));
+    (offset < REGION).then_some(Slab(offset / SLAB))
+}
+
+/// The first byte of a slab.
+pub(super) fn start_of(slab: Slab) -> Option<*mut u8> {
+    Some(region()?.wrapping_add(slab.0 * SLAB))
+}
+
+/// Whether a slab is one of this class.
+pub(super) fn is_of(slab: Slab, class: usize) -> bool {
+    let noted = CLASS_OF
+        .get(slab.0)
+        .map(|noted| noted.load(Ordering::Relaxed));
+    noted.map(usize::from) == Some(class + 1)
+}
+
+/// Gives whole pages of a slab to the system. Their blocks are free, and in no list.
+pub(super) fn give_bytes(slab: Slab, bytes: Range<usize>) {
+    let Some(start) = start_of(slab) else {
+        return;
+    };
+    if !cfg!(miri) {
+        let first = start.wrapping_add(bytes.start);
+        // SAFETY: the pages belong to the region, and nobody has anything in them. They are zero when they are used
+        // again. If the system refuses, they stay as they are, and can be used all the same.
+        unsafe { libc::madvise(first.cast(), bytes.len(), libc::MADV_DONTNEED) };
+    }
+}
+
+/// Lets a slab whose pages are all gone become one of any class.
+pub(super) fn give_slab(slab: Slab) {
+    if let Some(noted) = CLASS_OF.get(slab.0) {
+        noted.store(GIVEN_BACK, Ordering::Release);
+        BACK.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// What all threads share of a class: the batches that threads gave back, and the rest of a slab of
@@ -206,6 +291,15 @@ struct Shared {
     /// The first block of the first batch, or 0. A batch is a list through the first word of its
     /// blocks; the first block of a batch holds the next batch in its second word.
     batches: usize,
+    /// How many batches there are, and the least that there were since the last look: that many at the end of the list
+    /// were not used since (`idle.rs`).
+    count: usize,
+    least: usize,
+    /// Whether a batch came since the last look. If not, no more slabs can have become free.
+    is_new: bool,
+    /// No slab before this one has pages that are gone. None while a look decides which pages go: nobody may take some
+    /// back then.
+    hollow: Option<Slab>,
     /// The rest of a slab: the address of its next block, and the address after the slab.
     rest: (usize, usize),
 }
@@ -214,6 +308,10 @@ struct Shared {
 static SHARED: [Mutex<Shared>; CLASSES] = [const {
     Mutex::new(Shared {
         batches: 0,
+        count: 0,
+        least: 0,
+        is_new: false,
+        hollow: Some(Slab::NONE),
         rest: (0, 0),
     })
 }; CLASSES];
@@ -237,12 +335,24 @@ pub(crate) fn give_batch(class: usize, first: *mut u8) {
     if first.is_null() {
         return;
     }
+    let has_idle = shared(class, |shared| {
+        shared.push(first);
+        shared.is_new = true;
+        shared.has_idle(class)
+    });
+    if has_idle == Some(true) {
+        idle::wake();
+    }
+}
+
+/// Puts a batch back that a look found idle, but whose slabs are in use.
+pub(super) fn put_idle(class: usize, first: *mut u8) {
+    if first.is_null() {
+        return;
+    }
     shared(class, |shared| {
-        let next = ptr::with_exposed_provenance_mut::<u8>(shared.batches);
-        // SAFETY: `first` is a free block of at least 16 bytes, which nothing else uses: its second
-        // word is free to hold the next batch.
-        unsafe { second_word(first).write(next.expose_provenance().to_ne_bytes()) };
-        shared.batches = first.expose_provenance();
+        shared.push(first);
+        shared.least += 1;
     });
 }
 
@@ -253,10 +363,91 @@ pub(crate) fn take_batch(class: usize) -> Option<*mut u8> {
         if first.is_null() {
             return None;
         }
-        // SAFETY: `first` is the first block of a batch, whose second word holds the next batch.
-        let next = unsafe { second_word(first).read() };
-        shared.batches = usize::from_ne_bytes(next);
+        shared.batches = batch_after(first).expose_provenance();
+        shared.count -= 1;
+        shared.least = shared.least.min(shared.count);
         Some(first)
+    })
+    .flatten()
+}
+
+/// The batch after the one with this first block, or null.
+pub(super) fn batch_after(first: *mut u8) -> *mut u8 {
+    // SAFETY: `first` is the first block of a batch, whose second word holds the next batch.
+    let next = unsafe { second_word(first).read() };
+    ptr::with_exposed_provenance_mut(usize::from_ne_bytes(next))
+}
+
+/// Whether as many batches as this are worth a look: about a quarter of a slab.
+fn is_worth_it(batches: usize, class: usize) -> bool {
+    batches * batch(class) >= blocks_in_one(class) / 4
+}
+
+/// Whether enough blocks lie idle, and a look at them can find something.
+pub(super) fn has_idle(class: usize) -> bool {
+    shared(class, |shared| shared.has_idle(class)).unwrap_or(false)
+}
+
+impl Shared {
+    /// Puts a batch before the others.
+    fn push(&mut self, first: *mut u8) {
+        let next = ptr::with_exposed_provenance_mut::<u8>(self.batches);
+        // SAFETY: `first` is a free block of at least 16 bytes, which nothing else uses: its second
+        // word is free to hold the next batch.
+        unsafe { second_word(first).write(next.expose_provenance().to_ne_bytes()) };
+        self.batches = first.expose_provenance();
+        self.count += 1;
+    }
+
+    fn has_idle(&self, class: usize) -> bool {
+        self.is_new && is_worth_it(self.count, class)
+    }
+}
+
+/// The batches that nobody used since the last call, as a list, which are the caller's now. None if a look at them is
+/// not worth it. With them comes the first slab that has pages that are gone, for `end_look`.
+pub(super) fn take_idle(class: usize) -> Option<(*mut u8, Slab)> {
+    shared(class, |shared| {
+        let used = shared.count - shared.least;
+        let has_idle = shared.has_idle(class) && is_worth_it(shared.least, class);
+        shared.least = shared.count;
+        if !has_idle {
+            return None;
+        }
+        let mut before = ptr::null_mut();
+        let mut first = ptr::with_exposed_provenance_mut::<u8>(shared.batches);
+        for _ in 0..used {
+            before = first;
+            first = batch_after(first);
+        }
+        if before.is_null() {
+            shared.batches = 0;
+        } else {
+            // SAFETY: as in `give_batch`: the second word of the first block of a batch.
+            unsafe { second_word(before).write([0; 8]) };
+        }
+        let hollow = shared.hollow.take()?;
+        shared.count = used;
+        shared.least = used;
+        // What was used lately may be idle at the next look.
+        shared.is_new = used > 0;
+        Some((first, hollow))
+    })
+    .flatten()
+}
+
+/// Ends the look of `take_idle`. `hollow` is the first slab that has pages that are gone.
+pub(super) fn end_look(class: usize, hollow: Slab) {
+    shared(class, |shared| shared.hollow = Some(hollow));
+}
+
+/// Blocks of pages that the system had, as a list that ends with null.
+pub(crate) fn take_back(class: usize) -> Option<*mut u8> {
+    shared(class, |shared| {
+        let from = shared.hollow.filter(|from| *from < Slab::NONE)?;
+        let found = pages::take_back(class, from, batch(class) / 4);
+        shared.hollow = Some(found.map_or(Slab::NONE, |(_, slab)| slab));
+        found.map(|(first, _)| first)
     })
     .flatten()
 }

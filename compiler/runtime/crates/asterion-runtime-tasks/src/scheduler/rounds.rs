@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_objects::reuse;
 use tokio::task::{self, coop};
 
 use super::queues::{self, Queue};
@@ -43,11 +44,13 @@ static PARKED: AtomicUsize = AtomicUsize::new(0);
 
 /// Notes that a thread of Tokio has nothing to do.
 pub(super) fn parks() {
+    reuse::rests();
     PARKED.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Notes that a thread of Tokio was woken.
 pub(super) fn goes_on() {
+    reuse::goes_on();
     PARKED.fetch_sub(1, Ordering::SeqCst);
 }
 
@@ -76,9 +79,19 @@ pub(super) fn call_one() {
         until_nothing_is_ready().await;
     }));
     if RUNS.get() {
-        // Tokio keeps for this thread what it started last. This takes its place, so that another one comes.
-        drop(tokio().spawn(async {}));
+        let_another_come();
     }
+}
+
+/// Tokio keeps for this thread what it started last. This takes its place, so that another thread takes that.
+fn let_another_come() {
+    drop(tokio().spawn(async {}));
+}
+
+/// Calls another thread for what is in the line for all, because this one does nothing for a while.
+pub(super) fn call_another() {
+    call_one();
+    let_another_come();
 }
 
 /// The same, if one has nothing to do.

@@ -25,7 +25,7 @@ import std/time (Duration)
 fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
 
 fn answer(files: String, request: Request) -> Response does Async, HttpStream {
-  match request.path() {
+  match request.raw_path() {
     "/api/word" => http.text("${shared.word()}, ${files}")
     "/about" => http.text("<p>about</p></body>").with_header("content-type", "text/html")
     "/api/stream" => http.stream_answer("text/plain", fn(out) {
