@@ -7,6 +7,7 @@ use crate::code::patterns::{Condition, Meaning, Variable};
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
 use crate::names::Names;
+use crate::values;
 
 /// Gives names to values that are looked at more than once.
 pub(crate) fn name_values(body: &Body, names: &mut Names) -> UnorderedMap<ExprId, String> {
@@ -215,9 +216,86 @@ impl Code<'_> {
             let block = format!("{space}arms{}: {{\n{inside}{space}}}\n", depth + 1);
             code.push_str(&block);
         } else {
-            code.push_str(&self.chain(&cases, &subject, target, depth));
+            code.push_str(&self.switch_or_chain(&cases, &subject, target, depth));
         }
         code
+    }
+
+    /// A JavaScript `switch` when the arms are literals without variable assignments, or the
+    /// `if` chain otherwise.
+    fn switch_or_chain(
+        &self,
+        cases: &[Case<'_>],
+        subject: &Subject,
+        target: Target,
+        depth: usize,
+    ) -> String {
+        if target.leaves()
+            && let Some(code) = self.try_switch(cases, subject, target, depth)
+        {
+            return code;
+        }
+        self.chain(cases, subject, target, depth)
+    }
+
+    /// The labels of a literal pattern or an `or` of literal patterns.
+    fn switch_labels(&self, pattern: PatternId) -> Option<Vec<String>> {
+        let body = self.body;
+        match &body.patterns[pattern] {
+            Pattern::Literal(Literal::Unit)
+            | Pattern::Literal(Literal::Bool(_))
+            | Pattern::Any
+            | Pattern::Variable(..)
+            | Pattern::Tuple(_)
+            | Pattern::Array { .. }
+            | Pattern::Fields { .. }
+            | Pattern::Wrapped(_) => None,
+            Pattern::Literal(literal) => Some(vec![values::literal(literal)]),
+            Pattern::Or(parts) => {
+                let mut labels = Vec::new();
+                for part in parts {
+                    labels.extend(self.switch_labels(*part)?);
+                }
+                Some(labels)
+            }
+        }
+    }
+
+    /// A `switch` over the subject for a match whose arms have no guards.
+    fn try_switch(
+        &self,
+        cases: &[Case<'_>],
+        subject: &Subject,
+        target: Target,
+        depth: usize,
+    ) -> Option<String> {
+        let space = statements::indent(depth);
+        let label_indent = statements::indent(depth + 1);
+        let close_indent = statements::indent(depth + 1);
+        let mut text = format!("{space}switch ({}) {{\n", subject.text);
+        for case in cases {
+            if !case.meaning.assigned.is_empty() {
+                return None;
+            }
+            let inside = depth + 2;
+            let body = constants(&case.meaning.variables, inside)
+                + &self.statements(case.arm.value, target, inside);
+            if case.is_certain {
+                let line = format!("{label_indent}default: {{\n{body}{close_indent}}}\n");
+                text.push_str(&line);
+                continue;
+            }
+            let labels = self.switch_labels(case.arm.pattern)?;
+            for label in labels {
+                let line = format!("{label_indent}case {label}:\n");
+                text.push_str(&line);
+            }
+            let line = format!("{label_indent}{{\n{body}{close_indent}}}\n");
+            text.push_str(&line);
+        }
+        let end = format!("{space}}}\n");
+        text.push_str(&end);
+        Some(text)
     }
 
     /// `if (...) { ... } else if (...) { ... } else { ... }`
