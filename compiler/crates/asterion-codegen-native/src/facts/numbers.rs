@@ -3,14 +3,55 @@
 use asterion_abi::NumberType;
 use asterion_mir::{Compared, LocalId, Operator, Value};
 
-use super::interval::{fits, negate_interval, result_interval, signed_min, whole};
+use super::interval::{Interval, fits, negate_interval, result_interval, signed_min, whole};
 use super::key::TruthSource;
+use super::key::{Facts, ValueKey};
 use super::safety::SafetyEntry;
 use super::walk::Analysis;
 
 /// A range that is one value.
-fn exact(range: super::interval::Interval) -> Option<i128> {
+fn exact(range: Interval) -> Option<i128> {
     (range.low == range.high).then_some(range.low)
+}
+
+/// The range of a sum, difference, or product from its two operands.
+fn range_of(
+    facts: &Facts,
+    operator: Operator,
+    number: NumberType,
+    left: Option<ValueKey>,
+    right: Option<ValueKey>,
+) -> Option<Interval> {
+    let (Some(left), Some(right)) = (left, right) else {
+        return None;
+    };
+    let (Some(a), Some(b)) = (facts.interval(left, number), facts.interval(right, number)) else {
+        return None;
+    };
+    result_interval(operator, a, b)
+}
+
+/// What a division can do to the checks.
+fn division_of(
+    facts: &Facts,
+    number: NumberType,
+    left_key: Option<ValueKey>,
+    right_key: Option<ValueKey>,
+) -> (bool, bool, Option<i128>) {
+    let left = left_key.and_then(|key| facts.interval(key, number));
+    let right = right_key.and_then(|key| facts.interval(key, number));
+    let nonzero = right.is_some_and(|range| !range.is_empty() && !range.contains(0));
+    let divisor = right.and_then(exact);
+    let may_trap = match signed_min(number) {
+        None => false,
+        Some(min) => match (left, right) {
+            (Some(a), Some(b)) => {
+                !a.is_empty() && !b.is_empty() && a.contains(min) && b.contains(-1)
+            }
+            (Some(_) | None, None) | (None, Some(_)) => true,
+        },
+    };
+    (!may_trap, nonzero, divisor)
 }
 
 impl Analysis {
@@ -47,10 +88,11 @@ impl Analysis {
         };
         self.facts.set_truth(key, truth);
         self.facts.set_local(local, key);
-        if let Some(truth) = known {
-            self.safety
-                .record(local, SafetyEntry::none().mark_known(truth));
-        }
+        let entry = match known {
+            Some(truth) => SafetyEntry::none().mark_known(truth),
+            None => SafetyEntry::none(),
+        };
+        self.safety.record(local, entry);
     }
 
     pub(super) fn arithmetic(&mut self, local: LocalId, value: &Value) {
@@ -67,40 +109,23 @@ impl Analysis {
         let (left_key, right_key) = (self.facts.key_of(*left), self.facts.key_of(*right));
         let (overflow_safe, divisor_nonzero, divisor) = match operator {
             Operator::Add | Operator::Subtract | Operator::Multiply => {
-                let range = match (left_key, right_key) {
-                    (Some(left), Some(right)) => match (
-                        self.facts.interval(left, *number),
-                        self.facts.interval(right, *number),
-                    ) {
-                        (Some(a), Some(b)) => result_interval(*operator, a, b),
-                        _ => None,
-                    },
-                    _ => None,
-                };
+                let range = range_of(&self.facts, *operator, *number, left_key, right_key);
                 let safe = range.is_some_and(|range| fits(*number, range));
-                let key = self.facts.fresh_key();
+                let key = match (left_key, right_key) {
+                    (Some(left), Some(right)) if whole(*number).is_some() => {
+                        self.facts.arithmetic_key(*operator, *number, left, right)
+                    }
+                    _ => self.facts.fresh_key(),
+                };
                 self.facts.record_range(key, *number, range);
                 self.facts.set_local(local, key);
                 (safe, false, None)
             }
             Operator::Divide | Operator::Remainder => {
-                let left_interval = left_key.and_then(|key| self.facts.interval(key, *number));
-                let right_interval = right_key.and_then(|key| self.facts.interval(key, *number));
-                let nonzero =
-                    right_interval.is_some_and(|range| !range.is_empty() && !range.contains(0));
-                let divisor = right_interval.and_then(exact);
-                let may_trap = match signed_min(*number) {
-                    None => false,
-                    Some(min) => match (left_interval, right_interval) {
-                        (Some(a), Some(b)) => {
-                            !a.is_empty() && !b.is_empty() && a.contains(min) && b.contains(-1)
-                        }
-                        (Some(_) | None, None) | (None, Some(_)) => true,
-                    },
-                };
+                let sort = division_of(&self.facts, *number, left_key, right_key);
                 let key = self.facts.fresh_key();
                 self.facts.set_local(local, key);
-                (!may_trap, nonzero, divisor)
+                sort
             }
         };
         let mut entry = SafetyEntry::none();
@@ -179,8 +204,11 @@ impl Analysis {
             .is_some_and(|range| {
                 !range.is_empty() && range.low >= 0 && range.high < i128::from(bits)
             });
-        if safe {
-            self.safety.record(local, SafetyEntry::none().mark_shift());
-        }
+        let entry = if safe {
+            SafetyEntry::none().mark_shift()
+        } else {
+            SafetyEntry::none()
+        };
+        self.safety.record(local, entry);
     }
 }

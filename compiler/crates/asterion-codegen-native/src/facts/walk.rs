@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use asterion_mir::blocks;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, Homes, LabelId, LocalId, Statement, Value};
 
 use super::key::{Facts, Truth, TruthSource};
 use super::leaving::Home;
+use super::loops::{assigned_in, changed_arrays_in, header_for_loop, join_header, top_header};
 use super::safety::Safety;
 
 /// Finds the facts of one function.
@@ -53,6 +53,8 @@ struct LabelScope {
     /// How many blocks are around it.
     outside: usize,
     breaks: Option<Vec<Facts>>,
+    /// The facts at a `Continue` to that label, for a loop.
+    continues: Option<Vec<Facts>>,
 }
 
 impl Analysis {
@@ -119,10 +121,13 @@ impl Analysis {
                 self.break_facts(*label);
                 return Flow::Stops;
             }
-            Statement::Continue(_)
-            | Statement::Return(_)
-            | Statement::Unwind { .. }
-            | Statement::Panic(..) => return Flow::Stops,
+            Statement::Continue(label) => {
+                self.continue_facts(*label);
+                return Flow::Stops;
+            }
+            Statement::Return(_) | Statement::Unwind { .. } | Statement::Panic(..) => {
+                return Flow::Stops;
+            }
             Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::SetField { .. }
@@ -207,25 +212,67 @@ impl Analysis {
     fn loop_body(&mut self, label: LabelId, body: &Block) {
         let assigned = assigned_in(body);
         let arrays = changed_arrays_in(body);
-        let mut entry = self.facts.clone();
+        let mut after = self.facts.clone();
         for array in &arrays {
-            if let Some(key) = self.facts.key_of(*array) {
-                entry.changed_array(key);
+            if let Some(key) = after.key_of(*array) {
+                after.changed_array(key);
             }
         }
-        entry.forget(&assigned);
+        after.forget(&assigned);
+        let (initial, keys) = header_for_loop(&self.facts, &assigned, &arrays);
+        let stable = initial.next;
+        let saved = self.safety.clone();
+        let mut header = initial;
+        let mut settled = false;
+        let mut next = after.next;
+        for _ in 0..8 {
+            let before = header.clone();
+            self.facts = before.clone();
+            let (flow, backs, _exits) = self.walk_loop(label, body);
+            next = next.max(self.facts.next);
+            let mut ways = backs;
+            if flow == Flow::Continues {
+                ways.push(self.facts.clone());
+            }
+            if ways.is_empty() {
+                settled = true;
+                break;
+            }
+            let joined = join_header(&before, &ways, stable);
+            let same = joined.locals == before.locals && joined.info == before.info;
+            header = joined;
+            if same {
+                settled = true;
+                break;
+            }
+        }
+        if !settled {
+            header = top_header(&header, &keys);
+        }
+        self.safety = saved;
+        self.facts = header;
+        drop(self.walk_loop(label, body));
+        next = next.max(self.facts.next);
+        self.facts = after;
+        self.facts.ensure_next(next);
+    }
+
+    /// Walks a loop body once, with the ways that go back and the ways that leave.
+    fn walk_loop(&mut self, label: LabelId, body: &Block) -> (Flow, Vec<Facts>, Vec<Facts>) {
         self.labels.push(LabelScope {
             label,
             outside: self.around.len(),
-            breaks: None,
+            breaks: Some(Vec::new()),
+            continues: Some(Vec::new()),
         });
-        let saved = mem::replace(&mut self.facts, entry.clone());
-        let _flow = self.block(body);
-        let next = self.facts.next;
-        self.facts = entry;
-        self.facts.ensure_next(next);
-        self.labels.pop();
-        drop(saved);
+        let flow = self.block(body);
+        let scope = self.labels.pop();
+        let continues = scope
+            .as_ref()
+            .and_then(|scope| scope.continues.clone())
+            .unwrap_or_default();
+        let breaks = scope.and_then(|scope| scope.breaks).unwrap_or_default();
+        (flow, continues, breaks)
     }
 
     /// A labeled block runs once. The facts after it are those that reach its end or a break out
@@ -236,6 +283,7 @@ impl Analysis {
             label,
             outside: self.around.len(),
             breaks: Some(Vec::new()),
+            continues: None,
         });
         let saved = mem::replace(&mut self.facts, before.clone());
         let flow = self.block(body);
@@ -268,6 +316,27 @@ impl Analysis {
             .find(|scope| scope.label == label);
         if let Some(LabelScope {
             breaks: Some(states),
+            outside,
+            ..
+        }) = found
+        {
+            let mut facts = self.facts.clone();
+            for home in self.around.iter().skip(*outside).rev() {
+                home.leave(&mut facts);
+            }
+            states.push(facts);
+        }
+    }
+
+    /// Records the facts at a `continue` of the loop with `label`, if one is around it.
+    fn continue_facts(&mut self, label: LabelId) {
+        let found = self
+            .labels
+            .iter_mut()
+            .rev()
+            .find(|scope| scope.label == label);
+        if let Some(LabelScope {
+            continues: Some(states),
             outside,
             ..
         }) = found
@@ -391,36 +460,6 @@ impl Analysis {
         let key = self.facts.fresh_key();
         self.facts.set_local(local, key);
     }
-}
-
-/// The locals that a `Set` changes anywhere in a block.
-fn assigned_in(block: &Block) -> BTreeSet<LocalId> {
-    let mut assigned = BTreeSet::new();
-    for statement in &block.0 {
-        if let Statement::Set(local, _) = statement {
-            assigned.insert(*local);
-        }
-        for inner in blocks::inner_blocks(statement) {
-            assigned.extend(assigned_in(inner));
-        }
-    }
-    assigned
-}
-
-/// The arrays that a call anywhere in a block changes in place.
-fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
-    let mut changed = BTreeSet::new();
-    for statement in &block.0 {
-        if let Statement::Let(_, value) = statement
-            && let Some(array) = ownership::changes_argument(value)
-        {
-            changed.insert(array);
-        }
-        for inner in blocks::inner_blocks(statement) {
-            changed.extend(changed_arrays_in(inner));
-        }
-    }
-    changed
 }
 
 /// Whether the code after a stop only lets go of values and leaves the function.
@@ -1301,6 +1340,140 @@ mod tests {
         let safety = analyze(&function);
         assert!(safety.of(LocalId(3)).overflow_safe());
         assert!(!safety.of(LocalId(4)).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_bound_that_does_not_keep_the_next_count_in_range_still_checks() {
+        let [array, i, one, next, length, cond] = [0, 1, 2, 3, 4, 5].map(LocalId);
+        let label = label(0);
+        let body = Block(vec![
+            Statement::Let(length, Value::Length(array)),
+            Statement::Let(
+                cond,
+                compare(Comparison::LessOrEqual, NumberType::Usize, i, length),
+            ),
+            Statement::If {
+                condition: cond,
+                then: Block(vec![
+                    Statement::Let(one, Value::Number(1)),
+                    Statement::Let(next, arithmetic(Operator::Add, NumberType::Usize, i, one)),
+                    Statement::Set(i, next),
+                ]),
+                otherwise: Block(vec![Statement::Break(label)]),
+            },
+        ]);
+        let function = function(
+            6,
+            vec![
+                Statement::Let(i, Value::Number(0)),
+                Statement::Loop(label, body),
+            ],
+        );
+        let safety = analyze(&function);
+        assert!(!safety.of(next).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_step_larger_than_one_keeps_the_overflow_check_that_it_can_reach() {
+        let [i, two, tmp, length, cond, next] = [0, 1, 2, 3, 4, 5].map(LocalId);
+        let label = label(0);
+        let body = Block(vec![
+            Statement::Let(two, Value::Number(2)),
+            Statement::Let(tmp, arithmetic(Operator::Add, NumberType::Usize, i, two)),
+            Statement::Let(length, Value::Length(LocalId(7))),
+            Statement::Let(
+                cond,
+                compare(Comparison::Less, NumberType::Usize, tmp, length),
+            ),
+            Statement::If {
+                condition: cond,
+                then: Block(vec![
+                    Statement::Let(next, arithmetic(Operator::Add, NumberType::Usize, i, two)),
+                    Statement::Set(i, next),
+                ]),
+                otherwise: Block(vec![Statement::Break(label)]),
+            },
+        ]);
+        let function = function(
+            8,
+            vec![
+                Statement::Let(i, Value::Number(0)),
+                Statement::Loop(label, body),
+            ],
+        );
+        let safety = analyze(&function);
+        // After the step, `i` can be `usize.largest() - 1`, so `i + 2` goes around.
+        assert!(!safety.of(tmp).overflow_safe());
+        assert!(!safety.of(next).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_loop_bound_proves_the_next_count_and_its_index() {
+        let [
+            array,
+            i,
+            one_a,
+            tmp,
+            length,
+            cond,
+            one_b,
+            again,
+            bound,
+            one_c,
+            next,
+            none,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(LocalId);
+        let label = label(0);
+        let body = Block(vec![
+            Statement::Let(one_a, Value::Number(1)),
+            Statement::Let(tmp, arithmetic(Operator::Add, NumberType::Usize, i, one_a)),
+            Statement::Let(length, Value::Length(array)),
+            Statement::Let(
+                cond,
+                compare(Comparison::Less, NumberType::Usize, tmp, length),
+            ),
+            Statement::If {
+                condition: cond,
+                then: Block(vec![
+                    Statement::Let(one_b, Value::Number(1)),
+                    Statement::Let(
+                        again,
+                        arithmetic(Operator::Add, NumberType::Usize, i, one_b),
+                    ),
+                    Statement::Let(
+                        bound,
+                        compare(Comparison::Less, NumberType::Usize, again, length),
+                    ),
+                    Statement::If {
+                        condition: bound,
+                        then: Block::default(),
+                        otherwise: Block(vec![Statement::Let(
+                            none,
+                            Value::Runtime(RuntimeFunction::NoElement, vec![again, length]),
+                        )]),
+                    },
+                    Statement::Let(one_c, Value::Number(1)),
+                    Statement::Let(next, arithmetic(Operator::Add, NumberType::Usize, i, one_c)),
+                    Statement::Set(i, next),
+                ]),
+                otherwise: Block(vec![Statement::Break(label)]),
+            },
+        ]);
+        let function = function(
+            12,
+            vec![
+                Statement::Let(i, Value::Number(0)),
+                Statement::Loop(label, body),
+            ],
+        );
+        let safety = analyze(&function);
+        assert!(safety.of(tmp).overflow_safe());
+        assert!(safety.of(again).overflow_safe());
+        assert!(safety.of(next).overflow_safe());
+        assert_eq!(safety.of(bound).known(), Some(Truth::Holds));
     }
 
     // [TYP-43]

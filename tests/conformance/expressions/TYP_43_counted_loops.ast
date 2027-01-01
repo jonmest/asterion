@@ -1,0 +1,44 @@
+// A counted loop widens what it knows to the bounds that its guard gives a number type, but a
+// count that can still pass the end of its type keeps its check.
+
+import std/testing (assert_panics)
+
+test "a loop up to the last number of its type does not overflow" {
+  let mut count: u8 = 0
+  while count < 255 { count = count + 1 }
+  assert(count == 255)
+
+  let mut at: usize = 9007199254740990
+  while at < 9007199254740991 { at = at + 1 }
+  assert(at == 9007199254740991)
+}
+
+test "a loop down to zero checks below zero" {
+  let mut at: i64 = 4
+  let mut sum = 0
+  while at >= 0 {
+    sum = sum + at
+    at = at - 1
+  }
+  assert(sum == 10 && at == -1)
+}
+
+test "a counter that can pass the end of its type still panics" {
+  let message = assert_panics(fn() {
+    let mut at: i8 = 120
+    let mut rounds = 0
+    while rounds < 10 {
+      at = at + 1
+      rounds = rounds + 1
+    }
+  })
+  assert(message.contains("too large or too small for `i8`"))
+}
+
+test "a count by two still checks the last step that can go past its type" {
+  let message = assert_panics(fn() {
+    let mut at: usize = 9007199254740988
+    while at + 2 < 9007199254740991 { at = at + 2 }
+  })
+  assert(message.contains("too large or too small for `usize`"))
+}

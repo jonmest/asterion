@@ -1,9 +1,11 @@
 //! Local facts about whole numbers, which let a check that cannot fail be left out.
 
+mod bounds;
 mod family;
 mod interval;
 mod key;
 mod leaving;
+mod loops;
 mod numbers;
 mod relations;
 mod safety;

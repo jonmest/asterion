@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use asterion_abi::NumberType;
 use asterion_mir::{Comparison, LocalId};
 
+use super::bounds::{Bound, CalculationSource, FormNode};
 use super::interval::{Interval, canonical, interpret, range_of};
 use super::relations::Relations;
 use asterion_mir::Shared;
@@ -51,15 +52,21 @@ pub(crate) enum TruthSource {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct KeyInfo {
     /// Its exact word, if it is a constant.
-    constant: Option<u64>,
+    pub(super) constant: Option<u64>,
     /// A range under one number type.
-    range: Option<(NumberType, Interval)>,
+    pub(super) range: Option<(NumberType, Interval)>,
     /// How it computes a truth value, if it is a comparison or its negation.
-    truth: Option<TruthSource>,
+    pub(super) truth: Option<TruthSource>,
     /// The key of its length, if it is an array.
-    length: Option<ValueKey>,
+    pub(super) length: Option<ValueKey>,
+    /// How it calculates its number, if it is a sum, difference, or product.
+    pub(super) calculation: Option<CalculationSource>,
+    /// A lower bound that a comparison proved, for a loop to widen to.
+    pub(super) lower: Option<Bound>,
+    /// An upper bound that a comparison proved, for a loop to widen to.
+    pub(super) upper: Option<Bound>,
     /// The comparisons that hold between it and values that were made before it.
-    relations: Relations,
+    pub(super) relations: Relations,
 }
 
 impl KeyInfo {
@@ -79,6 +86,15 @@ impl KeyInfo {
             both.range = self.range;
             both.truth = self.truth;
         }
+        if self.calculation == other.calculation {
+            both.calculation = self.calculation;
+        }
+        if self.lower == other.lower {
+            both.lower = self.lower;
+        }
+        if self.upper == other.upper {
+            both.upper = self.upper;
+        }
         both
     }
 
@@ -93,6 +109,8 @@ pub(crate) struct Facts {
     pub(super) locals: Shared<ValueKey>,
     /// What is known about each key. Nothing is known about the keys after its end.
     pub(super) info: Shared<KeyInfo>,
+    /// The calculations made last, to share their facts when they are made again.
+    pub(super) recent: Option<std::rc::Rc<FormNode>>,
     pub(crate) next: usize,
 }
 
@@ -101,6 +119,7 @@ impl Facts {
         let mut facts = Facts {
             locals: Shared::default(),
             info: Shared::default(),
+            recent: None,
             next: 0,
         };
         for _ in 0..locals {
@@ -190,19 +209,19 @@ impl Facts {
         let Some(range) = range.filter(|range| !range.is_empty()) else {
             return;
         };
-        if range.low == range.high {
-            if let Some(raw) = canonical(number, range.low) {
-                self.set_constant(key, raw);
-            }
-            return;
-        }
         let Some(full) = range_of(number) else {
             return;
         };
         let clipped = range.intersect(full);
-        if !clipped.is_empty() {
-            self.set_interval(key, number, clipped);
+        if clipped.is_empty() {
+            return;
         }
+        if clipped.low == clipped.high
+            && let Some(raw) = canonical(number, clipped.low)
+        {
+            self.set_constant(key, raw);
+        }
+        self.set_interval(key, number, clipped);
     }
 
     /// The key of the length of the array with this value key, made once.
@@ -410,8 +429,11 @@ impl Facts {
                 },
             ),
         };
+        self.add_constraint_bounds(operator, number, left, right);
         self.set_interval(left, number, new_left);
         self.set_interval(right, number, new_right);
+        self.propagate_bounds(left, 0);
+        self.propagate_bounds(right, 0);
     }
 
     /// What is known where several ways meet: what all of them know. `None` if no way comes there. After a

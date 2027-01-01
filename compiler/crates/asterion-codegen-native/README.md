@@ -33,7 +33,10 @@ the result.
   and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
   conversions, array lengths, and comparisons show that it cannot fail. A comparison or branch
   that those facts prove is left out too, and two lengths of the same unchanged array are the
-  same value. A call that changes an array in place forgets its length and the comparisons
+  same value. The facts at the start of a loop come from its entry and from the end of its body,
+  so a bound that holds each round proves the next count and an index. A calculation that is
+  made again with the same values shares its facts, and a comparison gives a bound that the
+  loop can widen to. A call that changes an array in place forgets its length and the comparisons
   about it, also when the call is in a loop body. A division or remainder whose divisor the facts
   know, but which is not a constant in the code, uses a multiply and shift instead of a division
   instruction. Conversions, wrapping operations, bit operations, and floating-point operations
