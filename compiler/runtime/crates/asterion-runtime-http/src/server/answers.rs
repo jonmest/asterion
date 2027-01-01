@@ -18,7 +18,7 @@ use super::ending::gone::Gone;
 use crate::io::upgraded;
 use crate::outgoing::Outgoing;
 use crate::problems::{About, HttpProblem};
-use crate::shapes::{self, Header};
+use crate::shapes;
 use crate::streams::RequestBody;
 use crate::writers;
 
@@ -127,10 +127,10 @@ fn take(arrival: u64) -> Option<(Arc<Asked>, Waiting)> {
     Some((asked, waiting))
 }
 
-/// A response of hyper, if its status and headers can be sent.
-fn response(status: u64, headers: &[Header], body: Outgoing) -> Option<Response<Outgoing>> {
+/// A response of hyper, if its status and the array of `Header` can be sent.
+fn response_of(status: u64, headers: u64, body: Outgoing) -> Option<Response<Outgoing>> {
     let mut response = with_status(status, body)?;
-    shapes::into_map(headers, response.headers_mut())?;
+    shapes::into_map_of(headers, response.headers_mut())?;
     Some(response)
 }
 
@@ -150,9 +150,7 @@ fn with_status(status: u64, body: Outgoing) -> Option<Response<Outgoing>> {
 fn whole_response(response: u64) -> Option<Response<Outgoing>> {
     let status = objects::field(response, 0);
     let body = bytes::to_vec(objects::field(response, 2));
-    let mut made = with_status(status, Outgoing::whole(body))?;
-    shapes::into_map_of(objects::field(response, 1), made.headers_mut())?;
-    Some(made)
+    response_of(status, objects::field(response, 1), Outgoing::whole(body))
 }
 
 /// The same for a request that goes on to wait for an answer.
@@ -204,12 +202,11 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
             None => unsendable(&waiting.peer.from),
         };
     }
-    let headers = shapes::header_list(headers);
-    if finishing::is_endless(status, &headers) {
+    if finishing::is_endless(status, headers) {
         finishing::begins(objects::field(arrival, 0), &waiting.gone);
     }
     let (body, writer) = writers::for_server(&waiting.peer.from, &waiting.gone);
-    let Some(made) = response(status, &headers, body) else {
+    let Some(made) = response_of(status, headers, body) else {
         return unsent(&asked, waiting);
     };
     waiting.send(made);
@@ -222,10 +219,9 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
 /// Sends the answer 101 to a request, and gives the connection to the program.
 fn go_on(asked: &Asked, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pair {
     let from = Arc::clone(&waiting.peer.from);
-    let headers = shapes::header_list(headers);
     let mut made = Response::new(Outgoing::Whole(None));
     *made.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
-    if shapes::into_map(&headers, made.headers_mut()).is_none() {
+    if shapes::into_map_of(headers, made.headers_mut()).is_none() {
         return unsendable(&from);
     }
     let (parts, writer) = writers::for_connection(About::server(&from));

@@ -22,7 +22,7 @@ use super::target::{Scheme, Target, target, without_dots};
 use super::tls::Identity;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
-use crate::shapes::{self, Header};
+use crate::shapes::{self, CallHeader};
 
 /// How many answers that point elsewhere are followed for one request.
 pub(super) const MOST: usize = 20;
@@ -80,7 +80,7 @@ pub(super) struct Asked {
     pub(super) url: String,
     pub(super) target: Target,
     pub(super) method: Method,
-    pub(super) headers: Vec<Header>,
+    pub(super) headers: Vec<CallHeader>,
     pub(super) body: Sent,
     /// Whether an answer that points elsewhere is followed.
     pub(super) follows: bool,
@@ -121,7 +121,7 @@ impl Asked {
         *request.uri_mut() = Uri::try_from(uri).map_err(|_| HttpProblem::BadUrl)?;
         let unsendable =
             || HttpProblem::Other("the request has a header that cannot be sent".into());
-        shapes::into_map(&self.headers, request.headers_mut()).ok_or_else(unsendable)?;
+        shapes::into_call_map(&self.headers, request.headers_mut()).ok_or_else(unsendable)?;
         if !request.headers().contains_key(ACCEPT_ENCODING) {
             request.headers_mut().insert(
                 ACCEPT_ENCODING,
@@ -147,10 +147,9 @@ impl Asked {
 
     /// Whether the program asks for a body without an encoding, with `accept-encoding: identity`.
     pub(super) fn wants_no_encoding(&self) -> bool {
-        self.headers.iter().any(|header| {
-            is_one_of(header, &[ACCEPT_ENCODING.as_str()])
-                && header.value.trim().eq_ignore_ascii_case("identity")
-        })
+        self.headers
+            .iter()
+            .any(|header| header.is_named(ACCEPT_ENCODING.as_str()) && header.is_identity)
     }
 
     /// Whether the request may be sent again after a kept connection broke: its method does the
@@ -242,10 +241,8 @@ pub(super) fn next(
 }
 
 /// Whether the name of `header` is one of `names`, without regard to upper and lower case.
-fn is_one_of(header: &Header, names: &[&str]) -> bool {
-    names
-        .iter()
-        .any(|name| header.name.eq_ignore_ascii_case(name))
+fn is_one_of(header: &CallHeader, names: &[&str]) -> bool {
+    names.iter().any(|name| header.is_named(name))
 }
 
 /// The scheme of a URL, if it starts with one.

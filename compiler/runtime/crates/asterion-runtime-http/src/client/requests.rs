@@ -11,9 +11,10 @@ use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::values;
 use http_body_util::{BodyExt, Limited};
 use hyper::body::{Body, Bytes, Incoming};
-use hyper::header::{CONTENT_ENCODING, CONTENT_LENGTH, SET_COOKIE, UPGRADE};
+use hyper::header::{CONTENT_ENCODING, CONTENT_LENGTH, HeaderMap, SET_COOKIE, UPGRADE};
 use hyper::upgrade;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
@@ -31,7 +32,7 @@ use super::target::{Scheme, Target, target};
 use super::tls::{self, Identity};
 use crate::io::upgraded::{self, Carried};
 use crate::problems::{About, HttpProblem};
-use crate::shapes::{self, Call, Header, Trust};
+use crate::shapes::{self, Call, Trust};
 use crate::streams::{self, OfClient};
 use crate::writers::{self, Client};
 
@@ -292,7 +293,7 @@ pub fn begin(call: u64) -> Pair {
     let limit = call.limit;
     let about = About::call(&call);
     let mut named = call.headers.iter();
-    let goes_on = named.any(|header| header.name.eq_ignore_ascii_case(UPGRADE.as_str()));
+    let goes_on = named.any(|header| header.is_named(UPGRADE.as_str()));
     let checked = match call.method {
         "GET" | "HEAD" if !goes_on => Err(HttpProblem::Other(format!(
             "a {} request has no body",
@@ -349,23 +350,43 @@ pub fn begin(call: u64) -> Pair {
 }
 
 /// The headers of an answer as `fetch` gives them: sorted by name, and the values of a name
-/// joined with `, `, except for `set-cookie`.
-fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
-    let mut sorted = shapes::from_map(response.headers());
-    sorted.sort_by(|left, right| left.name.cmp(&right.name));
-    let mut joined: Vec<Header> = Vec::with_capacity(sorted.len());
-    for header in sorted {
-        match joined.last_mut() {
-            Some(previous)
-                if previous.name == header.name && header.name != SET_COOKIE.as_str() =>
-            {
-                previous.value.push_str(", ");
-                previous.value.push_str(&header.value);
+/// joined with `, `, except for `set-cookie`. Names in `without` are left out. The objects are made
+/// straight from the map, without Rust strings for the common single value.
+fn fetched_headers(map: &HeaderMap, without: &[&str]) -> u64 {
+    let mut sorted: Vec<(&str, &[u8])> = map
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_bytes()))
+        .filter(|(name, _)| !without.iter().any(|one| name.eq_ignore_ascii_case(one)))
+        .collect();
+    sorted.sort_by(|left, right| left.0.cmp(right.0));
+    let mut made: Vec<u64> = Vec::with_capacity(sorted.len());
+    let mut at = 0;
+    while let Some((name, _)) = sorted.get(at) {
+        let is_cookie = name.eq_ignore_ascii_case(SET_COOKIE.as_str());
+        let mut end = at.saturating_add(1);
+        if !is_cookie {
+            while sorted.get(end).is_some_and(|(next, _)| next == name) {
+                end = end.saturating_add(1);
             }
-            Some(_) | None => joined.push(header),
         }
+        let parts = sorted.get(at..end).unwrap_or_default();
+        let header = match parts {
+            [(_, one)] => shapes::header(name, one),
+            _ => {
+                let mut joined = String::new();
+                for (place, (_, one)) in parts.iter().enumerate() {
+                    if place > 0 {
+                        joined.push_str(", ");
+                    }
+                    joined.push_str(&String::from_utf8_lossy(one));
+                }
+                shapes::header(name, joined.as_bytes())
+            }
+        };
+        made.push(header);
+        at = end;
     }
-    joined
+    values::object_array(&made)
 }
 
 /// Keeps the answer as an open stream, and gives it back, or a failure if the client does
@@ -380,16 +401,18 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
         }
     };
     let status = response.status().as_u16();
-    let mut headers = fetched_headers(&response);
-    if !encodings.is_empty() && !response.body().is_end_stream() {
-        // They are about the body as it was on the way, which nobody has any more.
-        let gone = [CONTENT_ENCODING.as_str(), CONTENT_LENGTH.as_str()];
-        headers.retain(|header| !gone.contains(&header.name.as_str()));
-    }
+    // A decoded body has no length or encoding any more as it was on the way.
+    let gone = [CONTENT_ENCODING.as_str(), CONTENT_LENGTH.as_str()];
+    let without: &[&str] = if !encodings.is_empty() && !response.body().is_end_stream() {
+        &gone
+    } else {
+        &[]
+    };
+    let headers = fetched_headers(response.headers(), without);
     let carried = response.extensions().get::<Carried>();
     if let Some(came) = carried.and_then(Carried::take) {
         let opened = streams::of_client_connection(about, came);
-        return results::ok_object(shapes::incoming(opened, status, &headers));
+        return results::ok_object(shapes::incoming(opened, status, headers));
     }
     let of = OfClient {
         leaving: response.extensions().get().cloned(),
@@ -397,7 +420,7 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
     };
     let body = AnswerBody::new(response.into_body(), encodings);
     let opened = streams::of_answer(about, body, of);
-    results::ok_object(shapes::incoming(opened, status, &headers))
+    results::ok_object(shapes::incoming(opened, status, headers))
 }
 
 #[cfg(test)]
@@ -546,6 +569,45 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    // [PRG-16]
+    #[test]
+    fn the_headers_of_an_answer_are_sorted_joined_and_made_once() {
+        use asterion_runtime_objects::objects;
+        use asterion_runtime_values::{arrays, text};
+        use hyper::header::{HeaderMap, HeaderValue};
+
+        use super::fetched_headers;
+
+        let mut map = HeaderMap::new();
+        map.append("x-b", HeaderValue::from_static("2"));
+        map.append("set-cookie", HeaderValue::from_static("a=1"));
+        map.append("set-cookie", HeaderValue::from_static("b=2"));
+        map.append("x-a", HeaderValue::from_static("1"));
+        map.append("x-a", HeaderValue::from_static("2"));
+        map.append("content-length", HeaderValue::from_static("3"));
+        let array = fetched_headers(&map, &["content-length"]);
+        let length = arrays::length(array);
+        let pairs: Vec<(String, String)> = (0..length)
+            .map(|position| {
+                let header = arrays::element(array, position);
+                (
+                    text::string(objects::field(header, 0)),
+                    text::string(objects::field(header, 1)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("set-cookie".to_owned(), "a=1".to_owned()),
+                ("set-cookie".to_owned(), "b=2".to_owned()),
+                ("x-a".to_owned(), "1, 2".to_owned()),
+                ("x-b".to_owned(), "2".to_owned()),
+            ]
+        );
+        objects::release(array);
     }
 
     // [PRG-16]

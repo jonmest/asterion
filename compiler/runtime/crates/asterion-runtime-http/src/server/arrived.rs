@@ -12,7 +12,7 @@ use asterion_runtime_values::text;
 use hyper::body::{Body, Incoming};
 use hyper::header::{CONNECTION, CONTENT_TYPE, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE};
 use hyper::upgrade::{self, OnUpgrade};
-use hyper::{Method, Request, Response, StatusCode, Version};
+use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
@@ -38,10 +38,43 @@ pub(crate) struct Peer {
     pub(crate) from: Arc<str>,
     /// The name in the certificate that it presented and that was checked.
     pub(crate) client: Option<String>,
+    /// The text of `from`, which every request on the connection shares.
+    pub(crate) from_text: u64,
+    /// The `Option` of the text of `client`, or 0 without one, which every request shares.
+    pub(crate) certificate: u64,
     /// What runs on the connection after an answer 101.
     pub(crate) running: Running,
     /// Whether the body of its last request was read.
     pub(crate) unread: Unread,
+}
+
+impl Peer {
+    /// The other side of a connection, at `from`, with the name in its certificate if it presented one.
+    pub(crate) fn new(from: Arc<str>, client: Option<String>) -> Peer {
+        let from_text = text::new(&from);
+        let certificate = match &client {
+            Some(name) => text::some_object(text::new(name)),
+            None => 0,
+        };
+        Peer {
+            from,
+            client,
+            from_text,
+            certificate,
+            running: Running::default(),
+            unread: Unread::default(),
+        }
+    }
+}
+
+impl Drop for Peer {
+    /// Lets go of the texts that all requests shared, if any remains.
+    fn drop(&mut self) {
+        objects::release(self.from_text);
+        if self.client.is_some() {
+            objects::release(self.certificate);
+        }
+    }
 }
 
 /// A request that arrived, with the way to answer it.
@@ -191,22 +224,8 @@ fn is_host(host: &[u8]) -> bool {
 }
 
 /// The URL of a request as the program sees it, the path with the query, as a text.
-fn url<B>(request: &Request<B>) -> &str {
-    let path = request.uri().path_and_query();
-    path.map_or("/", |path| path.as_str())
-}
-
-/// The headers of a request as the program sees them, as an array of `Header`, with one header `host`. A request of HTTP/2 has its host and path in the URL,
-/// and one of HTTP/1.1 to a proxy as well, whose header `host` then does not count (RFC 9112, 3.2.2).
-fn headers<B>(request: &mut Request<B>) -> u64 {
-    let authority = request.uri().authority().cloned();
-    let map = request.headers_mut();
-    let host = authority.filter(|_| {
-        map.remove(HOST);
-        true
-    });
-    let host = host.as_ref().map(|authority| ("host", authority.as_str()));
-    shapes::headers_of_map(map, host)
+fn path_and_query(uri: &Uri) -> &str {
+    uri.path_and_query().map_or("/", |path| path.as_str())
 }
 
 /// Whether an answer with `status` can have a body (RFC 9110, 6.4.1 and 15.3.6). That of 101 is the connection.
@@ -267,16 +286,26 @@ fn hand_on(
     };
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
+    let (mut parts, body) = request.into_parts();
+    let url = path_and_query(&parts.uri);
+    // A request of HTTP/2 has its host and path in the URL, and one of HTTP/1.1 to a proxy as well,
+    // whose header `host` then does not count (RFC 9112, 3.2.2).
+    let host = match parts.uri.authority() {
+        Some(authority) => {
+            parts.headers.remove(HOST);
+            Some(("host", authority.as_str()))
+        }
+        None => None,
+    };
     let came = shapes::Came {
         method,
-        url: text::new(url(&request)),
-        headers: headers(&mut request),
+        url: text::new(url),
+        headers: shapes::headers_of_map(&parts.headers, host),
     };
     // Most requests have no body, and nothing is kept for it then.
-    let in_parts = (!request.body().is_end_stream()).then(|| url(&request).to_owned());
-    let in_parts = in_parts.map(|url| InParts {
-        body: request.into_body(),
-        url,
+    let in_parts = (!body.is_end_stream()).then(|| InParts {
+        body,
+        url: url.to_owned(),
     });
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();

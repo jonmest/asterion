@@ -32,11 +32,9 @@ use super::arrived::{self, Arrival, Arrived, Peer};
 use super::ending::finishing::{Finishing, Open};
 use super::limits::busy;
 use super::limits::patience::Patient;
-use super::limits::unread::Unread;
 use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
-use crate::io::upgraded::Running;
 use crate::outgoing::Broken;
 use crate::problems::{self, HttpProblem};
 use crate::shapes::{self, Settings};
@@ -226,12 +224,7 @@ fn serve(
     around: Around,
 ) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
-    let peer = Peer {
-        from,
-        client: None,
-        running: Running::default(),
-        unread: Unread::default(),
-    };
+    let peer = Peer::new(from, None);
     serve_http1(stream, Arc::new(peer), arrival, around)
 }
 

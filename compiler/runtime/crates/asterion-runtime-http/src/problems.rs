@@ -34,11 +34,11 @@ impl About {
     /// A request of the client. It can be sent again if its method says so (RFC 9110, 9.2.2), or if it
     /// has a key by which the server knows it again.
     pub(super) fn call(request: &Call) -> About {
-        let mut names = request.headers.iter().map(|header| header.name.as_str());
+        let mut names = request.headers.iter();
         About {
             url: request.url.clone(),
             repeatable: !matches!(request.method, "POST" | "PATCH")
-                || names.any(|name| name.eq_ignore_ascii_case("idempotency-key")),
+                || names.any(|header| header.is_named("idempotency-key")),
         }
     }
 
