@@ -322,7 +322,7 @@ mod tests {
         for (bytes, written) in [
             ("", ""),
             ("f", "Zg=="),
-            ("fo", "Zm8="),
+            (concat!("f", "o"), "Zm8="),
             ("foo", "Zm9v"),
             ("foob", "Zm9vYg=="),
             ("fooba", "Zm9vYmE="),
