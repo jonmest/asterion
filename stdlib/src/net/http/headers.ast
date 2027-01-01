@@ -238,7 +238,24 @@ fn for_one_browser(header: Header) -> Header {
 /// be found in the log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`,
 /// and `_`, so that it can be written into a log as it is.
 pub(pkg) fn request_id(headers: Array[Header]) -> Option[String] {
-  let is_plain = fn(one: Char) one.is_ascii_letter() || one.is_digit() || one == '-' || one == '_'
-  found(headers, "request-id")
-    .filter(fn(id) !id.is_empty() && id.byte_len() <= 64 && id.chars().all(is_plain))
+  found(headers, "request-id").filter(is_request_id)
+}
+
+/// Whether a value can be a request identifier: at most 64 characters of ASCII letters, digits, `-`, and `_`.
+fn is_request_id(id: String) -> Bool {
+  let source = Source.new(id)
+  let length = source.units()
+  if length == 0 || length > 64 { return false }
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    let is_plain = code >= 97 && code <= 122 ||
+      code >= 65 && code <= 90 ||
+      code >= 48 && code <= 57 ||
+      code == 45 ||
+      code == 95
+    if !is_plain { return false }
+    at += 1
+  }
+  true
 }
