@@ -74,6 +74,11 @@ impl Kinds {
     pub(super) fn in_order(self) -> u64 {
         self.0 & 3
     }
+
+    /// Whether keys and values are all numbers, which no mask counts references to.
+    pub(super) fn all_numbers(self) -> bool {
+        self.0.trailing_zeros() >= 2
+    }
 }
 
 /// The bits of a hash that a map uses.

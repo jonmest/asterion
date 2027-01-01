@@ -24,8 +24,17 @@ extern "intrinsic" {
     item: local T,
     compare: fn(T, T) -> Ordering,
   ) -> usize does ()
+
   fn map_put[T](set: local SortedSet[T], place: usize, item: T, value: Unit) -> SortedSet[T] does ()
   fn map_without[T](set: local SortedSet[T], place: usize) -> SortedSet[T] does ()
+
+  fn array_places[T](
+    items: local Array[T],
+    compare: fn(T, T) -> Ordering,
+    descending: Bool,
+  ) -> Array[usize] does ()
+
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
 /// Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove`
@@ -40,7 +49,14 @@ pub fn new[T]() -> SortedSet[T] { SortedSet(SortedMap.new()) }
 /// The set of these elements. Of several equal ones, the first one stays.
 /// also: from, from_list, of
 pub fn from_array[T: Ord](items: local Array[T]) -> SortedSet[T] {
-  SortedSet(SortedMap.from_array(items.map(fn(item) (item, ()))))
+  let all = items.map(fn(item) item)
+  let mut sorted: Array[T] = []
+  for place in array_places(all, Ord.compare, false) {
+    let item = all[place]
+    let keep = sorted.is_empty() || Ord.compare(sorted[sorted.len() - 1], item) != Ordering.Equal
+    if keep { sorted = array_grow(sorted, item) }
+  }
+  from_sorted(sorted)
 }
 
 /// The set of elements of which each is larger than the one before it.

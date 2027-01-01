@@ -26,20 +26,32 @@ pub(crate) fn without_owned(map: u64, place: u64) -> u64 {
     let map = nodes::own_map(map);
     nodes::forget_places(map);
     let root = objects::field(map, ROOT);
+    let old_root = root;
     let root = if kind(root) == NodeKind::Small {
         small::without(Leaf::of(root), place.position())
     } else if let Side::InOrder(at) = place.side() {
         without_in_order(root, at)
     } else if kind(root) == NodeKind::Both {
         let root = nodes::own(root);
-        let hashed = without_in(objects::field(root, HASHED), place, 0);
-        nodes::store(root, HASHED, hashed, Class::Object);
+        let hashed = objects::field(root, HASHED);
+        let hashed = if place.kinds().all_numbers() {
+            without_in::<true>(hashed, place, 0)
+        } else {
+            without_in::<false>(hashed, place, 0)
+        };
+        if hashed != objects::field(root, HASHED) {
+            nodes::store(root, HASHED, hashed, Class::Object);
+        }
         root
+    } else if place.kinds().all_numbers() {
+        without_in::<true>(root, place, 0)
     } else {
-        without_in(root, place, 0)
+        without_in::<false>(root, place, 0)
     };
     let root = small::again(root, objects::field(map, ORDER));
-    nodes::store(map, ROOT, root, Class::Object);
+    if root != old_root {
+        nodes::store(map, ROOT, root, Class::Object);
+    }
     let count = objects::field(map, ENTRIES);
     nodes::store(map, ENTRIES, count.saturating_sub(1), Class::Number);
     map
@@ -59,24 +71,29 @@ fn without_in_order(root: u64, place: u64) -> u64 {
     hashed
 }
 
-/// The node without the entry. It takes the reference to the node, and can give an empty leaf.
-fn without_in(node: u64, place: Place, depth: u32) -> u64 {
-    if kind(node) != NodeKind::Branch {
-        return without_in_leaf(Leaf::of(node), place);
+/// The node without the entry. It takes the reference to the node, and can give an empty leaf. When
+/// `NUMBERS` is set, the keys and values of the leaf are numbers, so no mask has references to count.
+fn without_in<const NUMBERS: bool>(node: u64, place: Place, depth: u32) -> u64 {
+    let tag = nodes::tag_of(node);
+    if nodes::kind_of(tag) != NodeKind::Branch {
+        return without_in_leaf::<NUMBERS>(Leaf::with_tag(node, tag), place);
     }
     let branch = Branch {
         node: nodes::own(node),
     };
     let part = place.hash().part(depth);
-    let Some(field) = branch.field_of(part) else {
+    let Some(old) = branch.child_of(part) else {
         return branch.node;
     };
-    let child = without_in(objects::field(branch.node, field), place, depth + 1);
-    nodes::store(branch.node, field, child, Class::Object);
-    if kind(child) == NodeKind::Branch {
+    let child = without_in::<NUMBERS>(old, place, depth + 1);
+    if child != old {
+        nodes::store(branch.node, part, child, Class::Object);
+    }
+    let child_tag = nodes::tag_of(child);
+    if nodes::kind_of(child_tag) == NodeKind::Branch {
         return branch.node;
     }
-    match Leaf::of(child).count {
+    match child_tag & 31 {
         0 => without_child(branch, part, child),
         // The others are not looked at each time, as they are far away in memory.
         1..=4 => joined(branch, place.kinds()),
@@ -84,11 +101,15 @@ fn without_in(node: u64, place: Place, depth: u32) -> u64 {
     }
 }
 
-fn without_in_leaf(leaf: Leaf, place: Place) -> u64 {
+fn without_in_leaf<const NUMBERS: bool>(leaf: Leaf, place: Place) -> u64 {
     let mut leaf = leaf.own(leaf.count);
     let at = place.position();
-    leaf.drop_entry(at);
-    leaf.close(at);
+    if NUMBERS {
+        leaf.remove_number(at);
+    } else {
+        leaf.drop_entry(at);
+        leaf.close(at);
+    }
     leaf.fitting().node
 }
 

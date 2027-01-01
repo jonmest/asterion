@@ -87,9 +87,8 @@ const WIDE: u32 = 32;
 
 impl Places {
     fn of(array: u64, count: usize) -> Self {
-        let length = usize::try_from(arrays::length(array)).unwrap_or(0);
         let words = arrays::words(array);
-        if length == count.div_ceil(4) {
+        if words.len() == count.div_ceil(4) {
             Self::Narrow(words)
         } else {
             Self::Wide(words)
