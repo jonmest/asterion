@@ -13,7 +13,14 @@ use crate::orders::{self, Compares, Direction, WithOrder};
 #[must_use]
 pub fn sort_by(array: u64, compare: u64, how: u64) -> Pair {
     let mut result = base::copy(array, 0, u64::MAX);
-    let stopped = orders::with_order(compare, how, Sorting(&mut result));
+    let stopped = orders::with_order(
+        compare,
+        how,
+        Sorting {
+            array: &mut result,
+            direction: Direction::Ascending,
+        },
+    );
     finish(result, stopped)
 }
 
@@ -50,13 +57,16 @@ fn finish(array: Own, stopped: Option<Pair>) -> Pair {
 }
 
 /// Sorts the elements of an array that nobody else has.
-struct Sorting<'array>(&'array mut Own);
+struct Sorting<'array> {
+    array: &'array mut Own,
+    direction: Direction,
+}
 
 impl WithOrder for Sorting<'_> {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
-        order.sort(self.0.words());
+        order.sort(self.array.words(), self.direction);
         order.stopped()
     }
 }
@@ -72,8 +82,7 @@ impl WithOrder for Placing<'_> {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
-        let found = order.places(base::words(self.keys), self.direction);
-        self.places.words().copy_from_slice(&found);
+        order.places(base::words(self.keys), self.places.words(), self.direction);
         order.stopped()
     }
 }

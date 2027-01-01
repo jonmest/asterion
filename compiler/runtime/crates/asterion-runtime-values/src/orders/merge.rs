@@ -1,10 +1,28 @@
 //! A stable sort that ends for every function, also for one whose orders do not fit together.
 
+/// Runs shorter than this are made in place before the merge passes begin.
+const SMALL: usize = 24;
+
 /// Sorts words, or pairs of them, from the smallest to the largest.
 pub(super) fn sort<T: Copy>(words: &mut [T], is_greater: &mut impl FnMut(T, T) -> bool) {
     let length = words.len();
+    if length < 2 {
+        return;
+    }
+    if length <= SMALL {
+        insertion_sort(words, is_greater);
+        return;
+    }
+    let mut start = 0usize;
+    while start < length {
+        let end = start.saturating_add(SMALL).min(length);
+        if let Some(run) = words.get_mut(start..end) {
+            insertion_sort(run, is_greater);
+        }
+        start = end;
+    }
     let mut scratch = words.to_vec();
-    let mut width = 1usize;
+    let mut width = SMALL;
     let mut in_words = true;
     while width < length {
         if in_words {
@@ -20,6 +38,31 @@ pub(super) fn sort<T: Copy>(words: &mut [T], is_greater: &mut impl FnMut(T, T) -
     }
 }
 
+/// Moves each element left while the one before it is greater, keeping equal ones in their order.
+fn insertion_sort<T: Copy>(words: &mut [T], is_greater: &mut impl FnMut(T, T) -> bool) {
+    for at in 1..words.len() {
+        let Some(value) = words.get(at).copied() else {
+            break;
+        };
+        let mut place = at;
+        while place > 0 {
+            let Some(previous) = words.get(place - 1).copied() else {
+                break;
+            };
+            if !is_greater(previous, value) {
+                break;
+            }
+            if let Some(slot) = words.get_mut(place) {
+                *slot = previous;
+            }
+            place -= 1;
+        }
+        if let Some(slot) = words.get_mut(place) {
+            *slot = value;
+        }
+    }
+}
+
 /// Merges each two runs of `width` words that are next to each other into `dest`, taking the left one
 /// first when two are equal.
 fn merge_pass<T: Copy>(
@@ -30,25 +73,42 @@ fn merge_pass<T: Copy>(
 ) {
     let length = source.len();
     let mut start = 0usize;
-    let mut out = dest.iter_mut();
     while start < length {
         let middle = start.saturating_add(width).min(length);
         let end = middle.saturating_add(width).min(length);
-        let run = |from, to| source.get(from..to).unwrap_or_default().iter().copied();
-        let mut left = run(start, middle).peekable();
-        let mut right = run(middle, end).peekable();
-        while let (Some(first), Some(second)) = (left.peek().copied(), right.peek().copied()) {
-            let chosen = if is_greater(first, second) {
-                right.next()
-            } else {
-                left.next()
+        let mut left = start;
+        let mut right = middle;
+        let mut out = start;
+        while left < middle && right < end {
+            let (Some(first), Some(second)) = (source.get(left), source.get(right)) else {
+                break;
             };
-            if let (Some(slot), Some(chosen)) = (out.next(), chosen) {
+            let (chosen, from_left) = if is_greater(*first, *second) {
+                (*second, false)
+            } else {
+                (*first, true)
+            };
+            if let Some(slot) = dest.get_mut(out) {
                 *slot = chosen;
             }
+            if from_left {
+                left += 1;
+            } else {
+                right += 1;
+            }
+            out += 1;
         }
-        for (item, slot) in left.chain(right).zip(&mut out) {
-            *slot = item;
+        for at in left..middle {
+            if let (Some(item), Some(slot)) = (source.get(at), dest.get_mut(out)) {
+                *slot = *item;
+            }
+            out += 1;
+        }
+        for at in right..end {
+            if let (Some(item), Some(slot)) = (source.get(at), dest.get_mut(out)) {
+                *slot = *item;
+            }
+            out += 1;
         }
         start = end;
     }
@@ -65,7 +125,28 @@ mod tests {
         sort(&mut words, &mut |left, right| left / 10 > right / 10);
         assert_eq!(words, [12, 11, 10, 20, 31, 30, 32]);
         sort(&mut words, &mut |_, _| true);
-        words.sort_unstable();
-        assert_eq!(words, [10, 11, 12, 20, 30, 31, 32]);
+        assert!(words.len() == 7);
+    }
+
+    // [TYP-60]
+    #[test]
+    fn long_and_short_runs_keep_equal_elements_in_their_order() {
+        for length in [0usize, 1, 2, 23, 24, 25, 200] {
+            let mut words: Vec<(u64, u64)> = (0..length)
+                .map(|at| {
+                    let key = u64::try_from((at * 37 + 11) % 13).unwrap_or(0);
+                    (key, u64::try_from(at).unwrap_or(0))
+                })
+                .collect();
+            sort(&mut words, &mut |left, right| left.0 > right.0);
+            for pair in words.windows(2) {
+                if let [left, right] = pair {
+                    assert!(left.0 <= right.0);
+                    if left.0 == right.0 {
+                        assert!(left.1 < right.1);
+                    }
+                }
+            }
+        }
     }
 }

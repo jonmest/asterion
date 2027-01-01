@@ -14,6 +14,10 @@ use asterion_runtime_objects::{memory, objects};
 use crate::arrays;
 use crate::maps::hashes;
 use crate::orders::compares::{Compares, Double, Signed, Single, Texts, Unsigned};
+use crate::orders::sorting::{
+    places_default, places_with_order, sort_default, sort_keys_with_order, sort_with_order,
+};
+use crate::orders::{Direction, Keyed};
 
 /// The order that an object describes.
 pub(crate) struct Described(u64);
@@ -55,6 +59,30 @@ impl Compares for Described {
 
     fn is_same(&mut self, left: u64, right: u64) -> bool {
         left == right || is_same(self.0, left, right)
+    }
+
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            sort_keys_with_order(objects::field(self.0, 1), keys);
+        } else {
+            keys.sort_unstable_by(|left, right| self.order(left.key, right.key));
+        }
+    }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            sort_with_order(objects::field(self.0, 1), words, direction);
+        } else {
+            sort_default(self, words, direction);
+        }
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            places_with_order(objects::field(self.0, 1), keys, places, direction);
+        } else {
+            places_default(self, keys, places, direction);
+        }
     }
 }
 
@@ -157,17 +185,16 @@ fn parts_of(order: u64, value: u64) -> u64 {
 
 /// The orders of the parts that a description has, each with the word where its part is and how many words it has.
 #[inline]
-fn parts(order: u64) -> Vec<(u32, u32, u64)> {
+fn parts(order: u64) -> impl Iterator<Item = (u32, u32, u64)> {
     let count = objects::field_count(order).saturating_sub(1);
-    let mut found = Vec::new();
     let mut offset = 0u32;
-    for at in 0..count {
+    (0..count).map(move |at| {
         let part = objects::field(order, at + 1);
         let width = part_width(part);
-        found.push((offset, width, part));
+        let found = (offset, width, part);
         offset = offset.saturating_add(width);
-    }
-    found
+        found
+    })
 }
 
 fn compare(order: u64, left: u64, right: u64) -> Ordering {

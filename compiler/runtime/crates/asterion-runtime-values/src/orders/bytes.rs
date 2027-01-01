@@ -10,6 +10,187 @@ const VALUES: usize = 256;
 const FEW: usize = 200;
 /// From this many on, ten bits at a time with 1,024 places is faster than eight with 256.
 const MORE: usize = 2_048;
+/// Shorter runs of one word are sorted in place before a radix sort.
+const RADIX_FEW: usize = 64;
+
+/// Sorts words from the smallest to the largest by a number that `key` makes of each. Equal keys keep
+/// their order, and with `descending` they keep it too.
+pub(super) fn stable<T: Copy>(items: &mut [T], key: &impl Fn(T) -> u64, descending: bool) {
+    let length = items.len();
+    if length < 2 {
+        return;
+    }
+    if length < RADIX_FEW {
+        insertion(items, key, descending);
+        return;
+    }
+    let first = items.first().map(|item| key(*item)).unwrap_or(0);
+    let mut differs = 0u64;
+    let mut in_order = true;
+    let mut before = first;
+    for item in items.iter().skip(1) {
+        let current = key(*item);
+        differs |= current ^ first;
+        let wrong = if descending {
+            current > before
+        } else {
+            current < before
+        };
+        if wrong {
+            in_order = false;
+        }
+        before = current;
+    }
+    if in_order || differs == 0 {
+        return;
+    }
+    let mut others = items.to_vec();
+    let mut in_others = false;
+    for shift in (0..u64::BITS).step_by(8) {
+        if (differs >> shift) & 0xff == 0 {
+            continue;
+        }
+        let byte = |item: &T| -> usize {
+            let byte = usize::try_from(key(*item) >> shift & 0xff).unwrap_or(0);
+            if descending { 255 - byte } else { byte }
+        };
+        if in_others {
+            pass(&others, items, byte);
+        } else {
+            pass(items, &mut others, byte);
+        }
+        in_others = !in_others;
+    }
+    if in_others {
+        items.copy_from_slice(&others);
+    }
+}
+
+/// Sorts a short run in place, moving only past keys that are strictly ahead of it.
+fn insertion<T: Copy>(items: &mut [T], key: &impl Fn(T) -> u64, descending: bool) {
+    for at in 1..items.len() {
+        let Some(value) = items.get(at).copied() else {
+            break;
+        };
+        let value_key = key(value);
+        let mut place = at;
+        while place > 0 {
+            let Some(previous) = items.get(place - 1).copied() else {
+                break;
+            };
+            let previous_key = key(previous);
+            let after = if descending {
+                previous_key < value_key
+            } else {
+                previous_key > value_key
+            };
+            if !after {
+                break;
+            }
+            if let Some(slot) = items.get_mut(place) {
+                *slot = previous;
+            }
+            place -= 1;
+        }
+        if let Some(slot) = items.get_mut(place) {
+            *slot = value;
+        }
+    }
+}
+
+/// Sorts the places of `keys` into `places`, from the smallest key to the largest, or the other way
+/// round with `descending`. Equal keys keep the order of their places.
+pub(super) fn sort_places(
+    keys: &[u64],
+    places: &mut [u64],
+    key: &impl Fn(u64) -> u64,
+    descending: bool,
+) {
+    for (at, slot) in places.iter_mut().enumerate() {
+        *slot = u64::try_from(at).unwrap_or(0);
+    }
+    sort_places_ready(keys, places, key, descending);
+}
+
+/// As [`sort_places`], with the places already filled in.
+fn sort_places_ready(
+    keys: &[u64],
+    places: &mut [u64],
+    key: &impl Fn(u64) -> u64,
+    descending: bool,
+) {
+    let key_of = |place: u64| -> u64 {
+        usize::try_from(place)
+            .ok()
+            .and_then(|at| keys.get(at))
+            .map_or(0, |word| key(*word))
+    };
+    stable(places, &key_of, descending);
+}
+
+/// Sorts values in place by a key that `key` makes of each, keeping their original words, including
+/// two zeros and different `NaN` bits.
+pub(super) fn sort_values_with_key(words: &mut [u64], key: &impl Fn(u64) -> u64, descending: bool) {
+    let length = words.len();
+    if length < 2 {
+        return;
+    }
+    if length < RADIX_FEW {
+        insertion(words, key, descending);
+        return;
+    }
+    let mut places: Vec<u64> = (0..u64::try_from(length).unwrap_or(0)).collect();
+    sort_places_ready(words, &mut places, key, descending);
+    permute(words, &mut places);
+}
+
+/// Puts each item at the place that `places` gives it, where `new[at]` is `old[places[at]]`. It
+/// marks the places that it used with `u64::MAX`.
+pub(super) fn permute<T: Copy>(items: &mut [T], places: &mut [u64]) {
+    let length = items.len().min(places.len());
+    for start in 0..length {
+        let Some(first) = places.get(start).copied() else {
+            continue;
+        };
+        let Some(saved) = items.get(start).copied() else {
+            continue;
+        };
+        let at_start = usize::try_from(first).ok();
+        if first == u64::MAX || at_start == Some(start) {
+            if let Some(slot) = places.get_mut(start) {
+                *slot = u64::MAX;
+            }
+            continue;
+        }
+        let mut current = start;
+        loop {
+            let source = places.get(current).copied().unwrap_or(u64::MAX);
+            if let Some(slot) = places.get_mut(current) {
+                *slot = u64::MAX;
+            }
+            let source_at = usize::try_from(source).ok().filter(|at| *at < length);
+            let Some(source_at) = source_at else {
+                if let Some(slot) = items.get_mut(current) {
+                    *slot = saved;
+                }
+                break;
+            };
+            if source_at == start {
+                if let Some(slot) = items.get_mut(current) {
+                    *slot = saved;
+                }
+                break;
+            }
+            let Some(value) = items.get(source_at).copied() else {
+                break;
+            };
+            if let Some(slot) = items.get_mut(current) {
+                *slot = value;
+            }
+            current = source_at;
+        }
+    }
+}
 
 /// Sorts pairs by a number that `place` makes of the key of each, from the smallest to the largest.
 ///
@@ -150,7 +331,7 @@ fn pass<T: Copy>(from: &[T], to: &mut [T], byte: impl Fn(&T) -> usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{sort, sort_near};
+    use super::{permute, sort, sort_near, sort_places, sort_values_with_key, stable};
     use crate::orders::Keyed;
 
     // [TYP-91]
@@ -205,5 +386,48 @@ mod tests {
             sort_near(&mut pairs, |word| word, |number| number);
             assert_eq!(pairs, right);
         }
+    }
+
+    // [TYP-60]
+    #[test]
+    fn stable_sort_keeps_equal_keys_in_order_in_both_directions() {
+        let mut items: Vec<(u64, u64)> =
+            (0..300u64).map(|at| ((at * 7919 + 17) % 23, at)).collect();
+        let mut down = items.clone();
+        stable(&mut items, &|pair: (u64, u64)| pair.0, false);
+        stable(&mut down, &|pair: (u64, u64)| pair.0, true);
+        assert!(items.is_sorted_by_key(|pair| (pair.0, pair.1)));
+        assert!(down.windows(2).all(|pair| match pair {
+            [left, right] => left.0 > right.0 || left.0 == right.0 && left.1 < right.1,
+            _ => true,
+        }));
+        assert_eq!(down.len(), items.len());
+    }
+
+    // [TYP-60]
+    #[test]
+    fn sorting_places_and_values_keeps_equal_keys_and_original_bits() {
+        let keys = [5u64, 1, 5, 3, 1, 5];
+        let mut places: Vec<u64> = vec![9; 6];
+        sort_places(&keys, &mut places, &|word| word, false);
+        assert_eq!(places, [1, 4, 3, 0, 2, 5]);
+        sort_places(&keys, &mut places, &|word| word, true);
+        assert_eq!(places, [0, 2, 5, 3, 1, 4]);
+
+        let lo = 0.0f64.to_bits();
+        let neg = (-0.0f64).to_bits();
+        let nan = f64::NAN.to_bits();
+        let mut words = [lo, 2.0f64.to_bits(), neg, 1.0f64.to_bits(), nan, lo];
+        sort_values_with_key(&mut words, &crate::orders::sorting::double_key, false);
+        assert_eq!(words.first().copied(), Some(lo));
+        assert_eq!(words.get(1).copied(), Some(neg));
+        assert_eq!(words.get(2).copied(), Some(lo));
+        assert_eq!(words.last().copied(), Some(nan));
+
+        let items = [10u64, 20, 30, 40];
+        let mut order: Vec<u64> = vec![2, 0, 3, 1];
+        let mut moved = items;
+        permute(&mut moved, &mut order);
+        assert_eq!(moved, [30, 10, 40, 20]);
     }
 }
