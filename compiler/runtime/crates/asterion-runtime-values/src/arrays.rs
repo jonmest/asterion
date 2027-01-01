@@ -4,6 +4,7 @@
 //! element in its fourth (decision 0121).
 
 mod base;
+mod repeat;
 mod shift;
 mod sort;
 
@@ -13,5 +14,6 @@ pub use base::{
     slice_owned_wide, take_owned, take_owned_wide, with, with_owned, with_owned_wide,
 };
 pub(crate) use base::{copy, kind, of_bytes, of_numbers, share_added, taking, wide_words, words};
+pub use repeat::{repeat, repeat_wide};
 pub use shift::{insert, insert_owned, remove, remove_owned};
 pub use sort::{places, sort_by};

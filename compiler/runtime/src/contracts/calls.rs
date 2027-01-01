@@ -121,6 +121,8 @@ const GIVE_OBJECTS: &[F] = &[
     F::BytesFromBase64,
     F::BytesFromHex,
     F::ArrayWithRoom,
+    F::ArrayRepeat,
+    F::ArrayRepeatWide,
     F::ArrayNewWide,
     F::ArrayPushOwnedWide,
     F::ArrayConcatOwnedWide,

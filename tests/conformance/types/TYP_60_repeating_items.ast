@@ -1,0 +1,77 @@
+// Array.repeat gives the same value in every place, for numbers, objects, and records of two
+// numbers, with the right counts and without changing other names (TYP-60).
+
+import std/testing (assert_panics)
+
+type Item = { label: String, number: i32 } deriving (Eq, Debug)
+type Point = { x: i32, y: i32 } deriving (Eq, Debug)
+
+let base: Item = Item { label: "base", number: 3 }
+
+test "numbers repeat at zero, one, and many places" {
+  let none: Array[i32] = Array.repeat(7, 0)
+  assert(none.len() == 0 && none == [])
+  let one = Array.repeat(7, 1)
+  assert(one.len() == 1 && one[0] == 7)
+  let many = Array.repeat(7, 100_000)
+  assert(many.len() == 100_000 && many[0] == 7 && many[99_999] == 7)
+
+  let flags = Array.repeat(true, 4096)
+  assert(flags.len() == 4096 && flags[0] && flags[4095])
+  let bytes: Array[u8] = Array.repeat(0xab, 257)
+  assert(bytes.len() == 257 && bytes[0] == 0xab && bytes[256] == 0xab)
+}
+
+test "a count that is too large is refused before the memory is used" {
+  let message = assert_panics { Array.repeat(1, 268435453) }
+  assert(message.contains("the array is too large"))
+  assert(Array.repeat(1, 3) == [1, 1, 1])
+}
+
+test "objects repeat and keep their own copies" {
+  let item = Item { label: "a", number: 1 }
+  let none: Array[Item] = Array.repeat(item, 0)
+  assert(none == [])
+  let one = Array.repeat(item, 1)
+  assert(one == [item])
+  let many = Array.repeat(item, 1_000)
+  assert(many.len() == 1_000 && many[0] == item && many[999] == item)
+
+  let texts = Array.repeat("repeated", 5)
+  assert(texts.join("|") == "repeated|repeated|repeated|repeated|repeated")
+  assert(Array.repeat("repeated", 0) == [])
+
+  let rows = Array.repeat([1, 2], 3)
+  let mut changed = rows
+  changed[1][0] = 9
+  assert(rows == [[1, 2], [1, 2], [1, 2]])
+  assert(changed == [[1, 2], [9, 2], [1, 2]])
+}
+
+test "constant and static objects repeat" {
+  let texts = Array.repeat("same", 4)
+  assert(texts == ["same", "same", "same", "same"])
+  let items = Array.repeat(base, 3)
+  assert(items.len() == 3 && items[0] == base && items[2] == base)
+
+  let mut changed = items
+  changed[1] = Item { label: "other", number: 4 }
+  assert(items == [base, base, base] && changed[1].label == "other")
+}
+
+test "records and tuples of two numbers repeat" {
+  let point = Point { x: 3, y: -4 }
+  assert(Array.repeat(point, 0) == [])
+  assert(Array.repeat(point, 1) == [point])
+
+  let points = Array.repeat(point, 5)
+  assert(points.len() == 5 && points[0] == point && points[4] == point)
+  let mut changed = points
+  changed[2] = Point { x: 8, y: 1 }
+  assert(points[2] == point && changed[2] == Point { x: 8, y: 1 })
+
+  let pairs = Array.repeat((7, 9), 4)
+  assert(pairs == [(7, 9), (7, 9), (7, 9), (7, 9)])
+  let floats = Array.repeat((1.5, 2.5), 3)
+  assert(floats == [(1.5, 2.5), (1.5, 2.5), (1.5, 2.5)])
+}

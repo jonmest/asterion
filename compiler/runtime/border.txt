@@ -17,6 +17,8 @@ ast_alloc 21
 ast_array_new 57
 ast_array_new_wide -
 ast_array_with_room 42
+ast_array_repeat -
+ast_array_repeat_wide -
 
 ## lets go of an object
 # Stays a call (0127).

@@ -2106,6 +2106,7 @@ const $ = (() => {
   });
 
   // part: arrays needs: core
+  const MOST_ELEMENTS = 268435452;
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
@@ -2167,6 +2168,11 @@ const $ = (() => {
       if (constant.has(array)) return owning([...array, element]);
       array.push(element);
       return array;
+    },
+    array_repeat: (element, count) => {
+      if (count > MOST_ELEMENTS) panic("the array is too large");
+      if (count === 0) return [];
+      return owning(new Array(count).fill(element));
     },
     array_constant: (array) => {
       constant.add(array);
