@@ -16,10 +16,17 @@ use crate::encoding::{Encoder, Level};
 /// The most bytes that a decoder gives at once.
 const MOST: usize = 64 * 1024;
 
-/// An encoder or a decoder.
-enum Work {
+/// An encoder or a decoder, and the room for the bytes of one part.
+struct Work {
+    kind: Kind,
+    /// Room for the last part that came, so that each part needs no new `Vec`.
+    input: Vec<u8>,
+}
+
+/// What an encoder or a decoder does.
+enum Kind {
     Pack(Encoder),
-    Unpack(Decoder, Start),
+    Unpack(Decoder, Start, Vec<u8>),
     /// It met broken bytes, for this reason.
     Broken(String),
 }
@@ -103,19 +110,23 @@ fn encoding(name: u64) -> Encoding {
 #[must_use]
 pub fn start(name: u64, packs: u64, level: u64) -> u64 {
     let encoding = encoding(name);
-    let work = if packs == 0 {
+    let kind = if packs == 0 {
         let start = Start {
             encoding,
             bytes: Vec::new(),
         };
-        Work::Unpack(Decoder::new(vec![encoding]), start)
+        Kind::Unpack(Decoder::new(vec![encoding]), start, Vec::new())
     } else {
         let level = match level {
             0 => Level::Fast,
             1 => Level::Usual,
             _ => Level::Small,
         };
-        Work::Pack(Encoder::new(encoding, level))
+        Kind::Pack(Encoder::new(encoding, level))
+    };
+    let work = Work {
+        kind,
+        input: Vec::new(),
     };
     let held = memory::arc_word(Arc::new(Mutex::new(work)));
     objects::native(Native::Packer, &[held])
@@ -136,30 +147,31 @@ fn locked(work: &Mutex<Work>) -> MutexGuard<'_, Work> {
 pub fn add(worker: u64, part: u64, last: u64) -> bool {
     let held = held(worker);
     let mut work = locked(&held);
-    let part = bytes::to_vec(part);
-    let added = match &mut *work {
-        Work::Pack(encoder) => {
-            let added = encoder.add(&part);
+    let Work { kind, input } = &mut *work;
+    bytes::write_into(part, input);
+    let added = match kind {
+        Kind::Pack(encoder) => {
+            let added = encoder.add(input);
             if last == 0 {
                 added
             } else {
                 added.and_then(|()| encoder.finish())
             }
         }
-        Work::Unpack(decoder, start) => {
-            start.note(&part);
-            decoder.feed(&part);
+        Kind::Unpack(decoder, start, ..) => {
+            start.note(input);
+            decoder.feed(input);
             if last != 0 {
                 decoder.finish();
             }
             Ok(())
         }
-        Work::Broken(_) => return false,
+        Kind::Broken(_) => return false,
     };
     match added {
         Ok(()) => true,
         Err(error) => {
-            *work = Work::Broken(error.to_string());
+            work.kind = Kind::Broken(error.to_string());
             false
         }
     }
@@ -171,30 +183,48 @@ pub fn add(worker: u64, part: u64, last: u64) -> bool {
 pub fn take(worker: u64) -> u64 {
     let held = held(worker);
     let mut work = locked(&held);
-    let made = match &mut *work {
-        Work::Pack(encoder) => Ok(encoder.take()),
-        Work::Unpack(decoder, start) => unpacked(decoder).map_err(|problem| start.reason(problem)),
-        Work::Broken(_) => return text::none(),
+    let outcome = match &mut work.kind {
+        Kind::Pack(encoder) => {
+            let made = encoder.take();
+            let array = bytes::array(&made);
+            encoder.give_back(made);
+            Ok(array)
+        }
+        Kind::Unpack(decoder, start, out) => {
+            let result = unpacked(decoder, out).map_err(|problem| start.reason(problem));
+            match result {
+                Ok(()) => {
+                    let array = bytes::array(out);
+                    out.clear();
+                    Ok(array)
+                }
+                Err(problem) => Err(problem.to_string()),
+            }
+        }
+        Kind::Broken(_) => return text::none(),
     };
-    match made {
-        Ok(made) => text::some_object(bytes::array(&made)),
+    match outcome {
+        Ok(array) => text::some_object(array),
         Err(problem) => {
-            *work = Work::Broken(problem.to_string());
+            work.kind = Kind::Broken(problem);
             text::none()
         }
     }
 }
 
-/// The next bytes of a decoder, or why there are none.
-fn unpacked(decoder: &mut Decoder) -> Result<Vec<u8>, Problem> {
-    let mut made = vec![0; MOST];
-    match decoder.read(&mut made) {
+/// The next bytes of a decoder into `out`, or why there are none.
+fn unpacked(decoder: &mut Decoder, out: &mut Vec<u8>) -> Result<(), Problem> {
+    out.resize(MOST, 0);
+    match decoder.read(out.as_mut_slice()) {
         Ok(0) if decoder.has_rest() => Err(Problem::Rest),
         Ok(count) => {
-            made.truncate(count);
-            Ok(made)
+            out.truncate(count);
+            Ok(())
         }
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(Vec::new()),
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+            out.clear();
+            Ok(())
+        }
         Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(Problem::Cut),
         Err(error) => Err(Problem::Wrong(error)),
     }
@@ -204,9 +234,9 @@ fn unpacked(decoder: &mut Decoder) -> Result<Vec<u8>, Problem> {
 #[must_use]
 pub fn problem(worker: u64) -> u64 {
     let held = held(worker);
-    match &*locked(&held) {
-        Work::Broken(problem) => text::new(problem),
-        Work::Pack(_) | Work::Unpack(..) => text::new(""),
+    match &locked(&held).kind {
+        Kind::Broken(problem) => text::new(problem),
+        Kind::Pack(_) | Kind::Unpack(..) => text::new(""),
     }
 }
 
@@ -215,7 +245,7 @@ pub fn problem(worker: u64) -> u64 {
 pub fn crc32(before: u64, part: u64) -> u64 {
     let before = u32::try_from(before & 0xffff_ffff).unwrap_or(0);
     let mut hasher = crc32fast::Hasher::new_with_initial(before);
-    hasher.update(&bytes::to_vec(part));
+    bytes::chunks(part, |piece| hasher.update(piece));
     u64::from(hasher.finalize())
 }
 

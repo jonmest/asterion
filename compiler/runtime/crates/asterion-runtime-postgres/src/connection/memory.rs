@@ -109,6 +109,20 @@ impl Memory {
         types.collect()
     }
 
+    /// Whether these numbers are exactly the types in `places`, without making a new list.
+    pub(super) fn matches(&self, numbers: &[u32], places: &[Arc<Type>]) -> bool {
+        if numbers.len() != places.len() {
+            return false;
+        }
+        let state = self.state();
+        numbers.iter().zip(places).all(|(number, place)| {
+            state
+                .types
+                .get(number)
+                .is_some_and(|ty| ty.as_ref() == place.as_ref())
+        })
+    }
+
     pub(super) fn learn(&self, number: u32, ty: Arc<Type>) {
         let mut state = self.state();
         if state.types.len() >= TYPES {
@@ -130,8 +144,11 @@ fn built_in() -> BTreeMap<u32, Arc<Type>> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{Known, Memory, Route, STATEMENTS};
     use crate::sql::Manners;
+    use crate::value::Type;
 
     // [PRG-125]
     #[test]
@@ -150,5 +167,19 @@ mod tests {
         assert!(memory.statement("select 0").is_some());
         assert!(memory.statement("select 1").is_none());
         assert!(memory.statement("select 2").is_some());
+    }
+
+    // [PRG-125]
+    #[test]
+    fn types_match_their_numbers_without_making_a_list() {
+        let memory = Memory::new();
+        let places = memory.types(&[23, 25]).unwrap();
+        assert!(memory.matches(&[23, 25], &places));
+        assert!(!memory.matches(&[23], &places));
+        assert!(!memory.matches(&[23, 26], &places));
+        memory.learn(99_999, Arc::new(Type::other("mood".to_owned())));
+        let places = memory.types(&[99_999]).unwrap();
+        assert!(memory.matches(&[99_999], &places));
+        assert!(!memory.matches(&[25], &places));
     }
 }

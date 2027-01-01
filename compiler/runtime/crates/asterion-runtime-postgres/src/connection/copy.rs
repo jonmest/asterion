@@ -17,7 +17,7 @@ use crate::value::encode;
 use crate::wire::{Incoming, MOST_VALUES, ServerError, Unwritable};
 
 /// How many bytes go in one message.
-const PIECE: usize = 64 * 1024;
+const PIECE: usize = 256 * 1024;
 
 /// Whether a table does not take `copy`: one whose rows not everybody sees, or with rules that
 /// change what an `insert` does, as a view has.
@@ -104,7 +104,9 @@ impl<'work> Copy<'work> {
             memory: self.memory,
         };
         let described = insert.described(connection).await?;
-        ask::finish(connection, self.memory).await?;
+        if !described.reparse {
+            ask::finish(connection, self.memory).await?;
+        }
         let known = Known {
             places: self.memory.types(&described.needs).unwrap_or_default(),
             route: if is_slow.rows.first().and_then(|row| row.first()) == Some(&Value::Flag(true)) {
@@ -330,15 +332,20 @@ fn insert(added: &Added, rows: usize) -> String {
 
 /// Writes a text so that no character of it ends the value or the row.
 fn escape(text: &str, out: &mut String) {
-    for character in text.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            other => out.push(other),
-        }
+    let mut start = 0;
+    for (position, byte) in text.bytes().enumerate() {
+        let escaped = match byte {
+            b'\\' => "\\\\",
+            b'\t' => "\\t",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            _ => continue,
+        };
+        out.push_str(text.get(start..position).unwrap_or_default());
+        out.push_str(escaped);
+        start = position + 1;
     }
+    out.push_str(text.get(start..).unwrap_or_default());
 }
 
 #[cfg(test)]
@@ -362,5 +369,13 @@ mod tests {
         let mut out = String::new();
         escape("a\tb\\N\r\n", &mut out);
         assert_eq!(out, "a\\tb\\\\N\\r\\n");
+    }
+
+    // [PRG-129]
+    #[test]
+    fn other_text_stays_whole_when_it_is_escaped() {
+        let mut out = String::new();
+        escape("é\tü\\ß\n", &mut out);
+        assert_eq!(out, "é\\tü\\\\ß\\n");
     }
 }

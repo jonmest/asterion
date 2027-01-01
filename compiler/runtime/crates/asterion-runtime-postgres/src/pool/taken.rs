@@ -3,6 +3,7 @@
 
 use std::future::Future;
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -31,20 +32,13 @@ const STOP: Duration = Duration::from_secs(5);
 pub(crate) struct Taken {
     /// Empty while it works, and after it was lost.
     connection: Mutex<Option<Connection>>,
-    kind: Mutex<Kind>,
+    only_reads: AtomicBool,
     pub(crate) pool: Arc<Pool>,
     /// What others hear when they wait for a connection.
     doing: Arc<Doing>,
     /// How long somebody waited for it.
     waited: Duration,
     place: Option<Arc<OwnedSemaphorePermit>>,
-}
-
-/// The transaction on the connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Usual,
-    OnlyReads,
 }
 
 /// Work with its place in a transaction and its limit.
@@ -125,7 +119,7 @@ impl Taken {
     ) -> Taken {
         Taken {
             connection: Mutex::new(Some(connection)),
-            kind: Mutex::new(Kind::Usual),
+            only_reads: AtomicBool::new(false),
             doing: pool.begins(),
             pool,
             waited,
@@ -147,8 +141,8 @@ impl Taken {
         }
     }
 
-    fn kind(&self) -> Kind {
-        *self.kind.lock().unwrap_or_else(PoisonError::into_inner)
+    fn only_reads(&self) -> bool {
+        self.only_reads.load(Ordering::Acquire)
     }
 
     /// Does work on the connection, and says what became of it.
@@ -178,7 +172,7 @@ impl Taken {
             place: task.place,
             stage: connection.stage,
             late: (end.stopped == Some(Stopped::Late)).then_some(task.limit),
-            only_reads: self.kind() == Kind::OnlyReads,
+            only_reads: self.only_reads(),
             text: work.text(),
             values: work.values(),
         };
@@ -353,26 +347,20 @@ impl Line for Taken {
     }
 
     async fn begin(&self, isolation: Isolation) -> Result<(), Problem> {
-        let kind = match isolation {
-            Isolation::ReadOnly | Isolation::SerializableReadOnly | Isolation::Reading => {
-                Kind::OnlyReads
+        let (only_reads, begin) = match isolation {
+            Isolation::Standard => (false, "begin"),
+            Isolation::RepeatableRead => (false, "begin isolation level repeatable read"),
+            Isolation::Serializable => (false, "begin isolation level serializable"),
+            Isolation::ReadOnly => (true, "begin isolation level repeatable read read only"),
+            Isolation::SerializableReadOnly => {
+                (true, "begin isolation level serializable read only")
             }
-            Isolation::Standard | Isolation::RepeatableRead | Isolation::Serializable => {
-                Kind::Usual
-            }
-        };
-        *self.kind.lock().unwrap_or_else(PoisonError::into_inner) = kind;
-        let begin = match isolation {
-            Isolation::Standard => "begin",
-            Isolation::RepeatableRead => "begin isolation level repeatable read",
-            Isolation::Serializable => "begin isolation level serializable",
-            Isolation::ReadOnly => "begin isolation level repeatable read read only",
-            Isolation::SerializableReadOnly => "begin isolation level serializable read only",
             Isolation::Reading => {
                 self.doing.reads();
-                "begin read only"
+                (true, "begin read only")
             }
         };
+        self.only_reads.store(only_reads, Ordering::Release);
         self.step(self.command(begin), Place::Inside).await
     }
 

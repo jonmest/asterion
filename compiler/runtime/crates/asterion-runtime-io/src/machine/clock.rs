@@ -68,6 +68,18 @@ impl Moment {
     pub fn elapsed(self) -> Duration {
         since_boot().saturating_sub(self.0)
     }
+
+    /// The moment as nanoseconds since the machine started, for an atomic word.
+    #[must_use]
+    pub fn nanos(self) -> u64 {
+        u64::try_from(self.0.as_nanos()).unwrap_or(u64::MAX)
+    }
+
+    /// The moment that is this many nanoseconds since the machine started.
+    #[must_use]
+    pub fn from_nanos(nanos: u64) -> Moment {
+        Moment(Duration::from_nanos(nanos))
+    }
 }
 
 /// The microseconds from the start of 1970 to a moment, rounded down, which are negative before it.

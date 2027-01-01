@@ -46,26 +46,81 @@ pub(crate) struct Pool {
     users: Mutex<BTreeMap<u64, Arc<Doing>>>,
     last_user: AtomicU64,
     /// Connections from before this time are not used again.
-    renewed: Mutex<Moment>,
+    renewed: AtomicU64,
     /// A connection broke at this time, so those that were used last before it can be broken too.
-    doubted: Mutex<Moment>,
+    doubted: AtomicU64,
 }
 
 /// What a user of a connection does, for those who wait for one.
 pub(super) struct Doing {
-    number: u64,
-    since: Instant,
+    /// Whether a connection is checked out for it now.
+    active: AtomicBool,
     is_reader: AtomicBool,
-    text: Mutex<String>,
+    state: Mutex<DoingState>,
+}
+
+/// What a user does now.
+struct DoingState {
+    since: Instant,
+    text: String,
 }
 
 impl Doing {
+    /// A user with no statement yet.
+    fn new() -> Doing {
+        Doing {
+            active: AtomicBool::new(true),
+            is_reader: AtomicBool::new(false),
+            state: Mutex::new(DoingState {
+                since: Instant::now(),
+                text: String::new(),
+            }),
+        }
+    }
+
+    /// Uses this place for a new checkout.
+    fn begin_use(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.since = Instant::now();
+        state.text.clear();
+        self.is_reader.store(false, Ordering::Relaxed);
+        self.active.store(true, Ordering::Release);
+    }
+
+    /// It is not checked out any more, so the next one may use this place.
+    fn end_use(&self) {
+        self.active.store(false, Ordering::Release);
+    }
+
+    fn is_active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
+    fn since(&self) -> Instant {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .since
+    }
+
+    fn shown(&self) -> String {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .text
+            .clone()
+    }
+
     /// Notes the statement that runs now.
     pub(super) fn now(&self, text: &str) {
-        let mut shown = self.text.lock().unwrap_or_else(PoisonError::into_inner);
-        // This runs for each statement, so it only copies what is shown.
-        shown.clear();
-        shown.extend(text.chars().take(200));
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        // This runs for each statement, so it only copies what is shown, and nothing if it is the same.
+        let fits = state.text.chars().eq(text.chars().take(200));
+        if fits {
+            return;
+        }
+        state.text.clear();
+        state.text.extend(text.chars().take(200));
     }
 
     /// Notes that the rows of a statement are read in parts.
@@ -86,8 +141,8 @@ impl Pool {
             waiting: Waiters::default(),
             users: Mutex::new(BTreeMap::new()),
             last_user: AtomicU64::new(0),
-            renewed: Mutex::new(Moment::now()),
-            doubted: Mutex::new(Moment::now()),
+            renewed: AtomicU64::new(Moment::now().nanos()),
+            doubted: AtomicU64::new(Moment::now().nanos()),
         });
         drop(pool.take().await?);
         reactor::begin(care::look_after(Arc::downgrade(&pool)));
@@ -102,20 +157,26 @@ impl Pool {
         self.users.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Notes a new user of a connection.
+    /// Notes a new user of a connection. An unused place is used again, so no map entry and
+    /// allocation are made for another statement.
     pub(super) fn begins(&self) -> Arc<Doing> {
-        let doing = Arc::new(Doing {
-            number: self.last_user.fetch_add(1, Ordering::Relaxed),
-            since: Instant::now(),
-            is_reader: AtomicBool::new(false),
-            text: Mutex::new(String::new()),
-        });
-        self.users().insert(doing.number, Arc::clone(&doing));
+        let mut users = self.users();
+        let free = users
+            .values()
+            .find(|doing| !doing.is_active())
+            .map(Arc::clone);
+        if let Some(doing) = free {
+            doing.begin_use();
+            return doing;
+        }
+        let number = self.last_user.fetch_add(1, Ordering::Relaxed);
+        let doing = Arc::new(Doing::new());
+        users.insert(number, Arc::clone(&doing));
         doing
     }
 
     pub(super) fn ends(&self, doing: &Doing) {
-        self.users().remove(&doing.number);
+        doing.end_use();
     }
 
     /// Takes a connection that is free, or opens one if there is a place for it, or waits.
@@ -190,20 +251,21 @@ impl Pool {
     /// Says who has the connections.
     fn all_in_use(&self) -> String {
         let users = self.users();
-        let readers = users
-            .values()
-            .filter(|doing| doing.is_reader.load(Ordering::Relaxed));
-        let readers = match readers.count() {
+        let active: Vec<&Arc<Doing>> = users.values().filter(|doing| doing.is_active()).collect();
+        let readers = active
+            .iter()
+            .filter(|doing| doing.is_reader.load(Ordering::Relaxed))
+            .count();
+        let readers = match readers {
             0 => String::new(),
             count => format!(", {count} by streams"),
         };
-        let longest = users.values().min_by_key(|doing| doing.since);
+        let longest = active.iter().min_by_key(|doing| doing.since());
         let longest = longest.map_or_else(String::new, |doing| {
-            let text = doing.text.lock().unwrap_or_else(PoisonError::into_inner);
             format!(
                 "; the longest for {:.1?} by `{}`",
-                doing.since.elapsed(),
-                problems::shortened(&text)
+                doing.since().elapsed(),
+                problems::shortened(&doing.shown())
             )
         });
         format!(
@@ -253,7 +315,7 @@ impl Pool {
             if !connection.is_open() {
                 continue;
             }
-            let doubted = *self.doubted.lock().unwrap_or_else(PoisonError::into_inner);
+            let doubted = Moment::from_nanos(self.doubted.load(Ordering::Acquire));
             if connection.last > doubted && connection.last.elapsed() < self.settings.care.doubt {
                 return Some(connection);
             }
@@ -299,7 +361,7 @@ impl Pool {
     /// Whether a connection belongs to a server that is not the right one any more, or to a pool
     /// that was closed.
     fn is_over(&self, connection: &Connection) -> bool {
-        let renewed = *self.renewed.lock().unwrap_or_else(PoisonError::into_inner);
+        let renewed = Moment::from_nanos(self.renewed.load(Ordering::Acquire));
         self.places.is_closed() || connection.opened < renewed
     }
 
@@ -314,13 +376,13 @@ impl Pool {
 
     /// Notes that a connection does not work any more, though nobody closed it.
     pub(super) fn doubt(&self) {
-        *self.doubted.lock().unwrap_or_else(PoisonError::into_inner) = Moment::now();
+        self.doubted.store(Moment::now().nanos(), Ordering::Release);
     }
 
     /// Closes all connections, those in use when they come back: the server only reads now, and a
     /// new connection finds the one that took its place.
     pub(crate) fn renew(&self) {
-        *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Moment::now();
+        self.renewed.store(Moment::now().nanos(), Ordering::Release);
         let idle: Vec<Connection> = self.idle().drain(..).collect();
         for connection in idle {
             connection.close();

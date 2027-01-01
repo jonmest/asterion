@@ -3,7 +3,7 @@
 import std/database/ask (Database)
 import std/database/begun (Begun, remembered)
 import std/database/error (DatabaseError)
-import std/database/shown (kind_of)
+import std/database/query (kind) as queries
 import std/observe/metrics (Counter, Histogram, Metrics)
 import std/time (Clock, Duration)
 
@@ -87,7 +87,7 @@ pub(pkg) fn measured[T, E](
       let start = Clock.elapsed()
       let answer = Database.run_query(transaction, query)
       let took = Clock.elapsed() - start
-      let kind = kind_of(query.text())
+      let kind = queries.kind(query)
 
       match answer {
         Ok(rows) => {
@@ -106,9 +106,10 @@ pub(pkg) fn measured[T, E](
     Database.open_rows(transaction, query) => {
       let start = Clock.elapsed()
       let opened = Database.open_rows(transaction, query)
+      let kind = queries.kind(query)
       match opened {
-        Ok(_) => ran(kind_of(query.text()), Clock.elapsed() - start)
-        Err(error) => failed(kind_of(query.text()), error)
+        Ok(_) => ran(kind, Clock.elapsed() - start)
+        Err(error) => failed(kind, error)
       }
       opened?
     }

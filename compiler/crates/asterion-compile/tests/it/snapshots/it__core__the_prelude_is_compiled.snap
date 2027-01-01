@@ -14653,13 +14653,12 @@ fn query_one[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) m
   Some{_0: #1 value: T} => #1
   None{} => perform Fail[DatabaseError].raise(DatabaseError.NoRow { })
 }
-fn query_optional[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) match each(match perform Database.run_query(Option[Transaction].None { }, #0) {
+fn query_optional[T: FromRow](#0 query: Query) does (Fail[DatabaseError], Database) match optional(match perform Database.run_query(Option[Transaction].None { }, #0) {
   Ok{_0: #1 value: Rows} => #1
   Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
 }) {
-  [] => Option[T].None { }
-  [#3 row: Row] => Option[T].Some { _0: from_row[T] by {#0}(#3) }
-  _ => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { })
+  Some{_0: #3 row: Row} => Option[T].Some { _0: from_row[T] by {#0}(#3) }
+  None{} => Option[T].None { }
 }
 fn query_stream[T: FromRow, E](#0 query: Query) steps[Reading, T, (E, Database, Fail[DatabaseError])](Reading.NotBegun { }, fn(#1 reading: Reading) does (E, Database, Fail[DatabaseError]) {
   let mut #4 reading: Reading = match #1 {
@@ -14879,7 +14878,22 @@ fn value(#0 cell: ColumnCell) #0.value
 fn kind(#0 cell: ColumnCell) #0.column.kind
 fn column(#0 cell: ColumnCell) #0.column
 fn wrong(#0 cell: ColumnCell, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #0.column.name, problem: #1 })
-fn is_loose(#0 cell: ColumnCell) contains[String] by {impl Eq for String}(Array[String].of("INTEGER", "REAL", "TEXT", "BLOB", "ANY"), #0.column.kind)
+fn is_loose(#0 cell: ColumnCell) {
+  let #1 kind: String = #0.column.kind
+  match match match match String.equal(#1, "INTEGER") {
+    true => true
+    false => String.equal(#1, "REAL")
+  } {
+    true => true
+    false => String.equal(#1, "TEXT")
+  } {
+    true => true
+    false => String.equal(#1, "BLOB")
+  } {
+    true => true
+    false => String.equal(#1, "ANY")
+  }
+}
 fn FromColumn.array_from_column[Self: FromColumn](#0 cell: ColumnCell) does Fail[DatabaseError] {
   let #1 kind: String = unwrap_or[String](strip_suffix(kind(#0), "[]"), "ANY")
   let #3 column: Column = {
@@ -15459,7 +15473,7 @@ fn measured[T, E](#0 body: fn() -> T does (E, Database)) does (E, Clock, Databas
       let #3 start: Duration = perform Clock.elapsed()
       let #4 answer: Result[Rows, DatabaseError] = perform Database.run_query(#1, #2)
       let #5 took: Duration = impl Sub for Duration.sub(perform Clock.elapsed(), #3)
-      let #6 kind: String = kind_of(text(#2))
+      let #6 kind: String = kind(#2)
       match #4 {
         Ok{_0: #7 rows: Rows} => {
           ran(#6, unwrap_or[Duration](try_sub(#5, waited(#7)), impl Zero for Duration.zero()))
@@ -15475,61 +15489,62 @@ fn measured[T, E](#0 body: fn() -> T does (E, Database)) does (E, Clock, Databas
     open_rows(#10 transaction: Option[Transaction], #11 query: Query) => {
       let #12 start: Duration = perform Clock.elapsed()
       let #13 opened: Result[OpenRows, DatabaseError] = perform Database.open_rows(#10, #11)
+      let #14 kind: String = kind(#11)
       match #13 {
-        Ok{_0: _} => ran(kind_of(text(#11)), impl Sub for Duration.sub(perform Clock.elapsed(), #12))
-        Err{_0: #14 error: DatabaseError} => failed(kind_of(text(#11)), #14)
+        Ok{_0: _} => ran(#14, impl Sub for Duration.sub(perform Clock.elapsed(), #12))
+        Err{_0: #15 error: DatabaseError} => failed(#14, #15)
       }
       resume(#13)
     }
-    next_rows(#15 rows: OpenRows) => {
-      let #16 part: Result[Option[Rows], DatabaseError] = perform Database.next_rows(#15)
-      match #16 {
-        Err{_0: #17 error: DatabaseError} => failed("select", #17)
+    next_rows(#16 rows: OpenRows) => {
+      let #17 part: Result[Option[Rows], DatabaseError] = perform Database.next_rows(#16)
+      match #17 {
+        Err{_0: #18 error: DatabaseError} => failed("select", #18)
         _ => ()
       }
-      resume(#16)
+      resume(#17)
     }
-    close_rows(#18 rows: OpenRows) => resume(perform Database.close_rows(#18))
-    copy_rows(#19 transaction: Option[Transaction], #20 table: String, #21 columns: Array[String], #22 rows: Array[Array[ColumnValue]]) => {
-      let #23 start: Duration = perform Clock.elapsed()
-      let #24 added: Result[Unit, DatabaseError] = perform Database.copy_rows(#19, #20, #21, #22)
-      match #24 {
-        Ok{_0: _} => ran("insert", impl Sub for Duration.sub(perform Clock.elapsed(), #23))
-        Err{_0: #25 error: DatabaseError} => failed("insert", #25)
+    close_rows(#19 rows: OpenRows) => resume(perform Database.close_rows(#19))
+    copy_rows(#20 transaction: Option[Transaction], #21 table: String, #22 columns: Array[String], #23 rows: Array[Array[ColumnValue]]) => {
+      let #24 start: Duration = perform Clock.elapsed()
+      let #25 added: Result[Unit, DatabaseError] = perform Database.copy_rows(#20, #21, #22, #23)
+      match #25 {
+        Ok{_0: _} => ran("insert", impl Sub for Duration.sub(perform Clock.elapsed(), #24))
+        Err{_0: #26 error: DatabaseError} => failed("insert", #26)
       }
-      resume(#24)
+      resume(#25)
     }
-    apply(#26 migrations: Array[Migration], #27 within: Duration) => resume(perform Database.apply(#26, #27))
-    begin(#28 transaction: Option[Transaction], #29 isolation: Isolation, #30 read_only: Bool) => {
-      let #31 begun: Result[Transaction, DatabaseError] = perform Database.begin(#28, #29, #30)
-      match #31 {
-        Ok{_0: #32 begun: Transaction} => match is_none[Transaction](#28) {
+    apply(#27 migrations: Array[Migration], #28 within: Duration) => resume(perform Database.apply(#27, #28))
+    begin(#29 transaction: Option[Transaction], #30 isolation: Isolation, #31 read_only: Bool) => {
+      let #32 begun: Result[Transaction, DatabaseError] = perform Database.begin(#29, #30, #31)
+      match #32 {
+        Ok{_0: #33 begun: Transaction} => match is_none[Transaction](#29) {
           true => {
-            observe(waiting_times(), to_seconds_f64(waited(#32)), Array[String].of())
-            perform Begun[Duration].keep(Key.OfTransaction { _0: number(#32) }, perform Clock.elapsed())
+            observe(waiting_times(), to_seconds_f64(waited(#33)), Array[String].of())
+            perform Begun[Duration].keep(Key.OfTransaction { _0: number(#33) }, perform Clock.elapsed())
           }
           false => ()
         }
-        Err{_0: #33 error: DatabaseError} => failed("other", #33)
+        Err{_0: #34 error: DatabaseError} => failed("other", #34)
       }
-      resume(#31)
+      resume(#32)
     }
-    commit(#34 transaction: Transaction) => {
-      let #35 kept: Result[Unit, DatabaseError] = perform Database.commit(#34)
-      match #35 {
-        Err{_0: #36 error: DatabaseError} => failed("other", #36)
+    commit(#35 transaction: Transaction) => {
+      let #36 kept: Result[Unit, DatabaseError] = perform Database.commit(#35)
+      match #36 {
+        Err{_0: #37 error: DatabaseError} => failed("other", #37)
         _ => ()
       }
-      resume(#35)
+      resume(#36)
     }
-    finish(#37 transaction: Transaction) => {
-      let #38 number: i64 = number(#37)
-      perform Database.finish(#37)
-      let #39 start: Option[Duration] = perform Begun[Duration].end(Key.OfTransaction { _0: #38 })
-      match #39 {
-        Some{_0: #40 start: Duration} => {
-          let #41 open: Duration = impl Sub for Duration.sub(perform Clock.elapsed(), #40)
-          observe(transaction_times(), to_seconds_f64(#41), Array[String].of())
+    finish(#38 transaction: Transaction) => {
+      let #39 number: i64 = number(#38)
+      perform Database.finish(#38)
+      let #40 start: Option[Duration] = perform Begun[Duration].end(Key.OfTransaction { _0: #39 })
+      match #40 {
+        Some{_0: #41 start: Duration} => {
+          let #42 open: Duration = impl Sub for Duration.sub(perform Clock.elapsed(), #41)
+          observe(transaction_times(), to_seconds_f64(#42), Array[String].of())
         }
         _ => ()
       }
@@ -15866,6 +15881,45 @@ fn values_of_rows(#0 rows: Array[Array[(String, SqlPart)]]) does Fail[String] {
 fn insert(#0 table: String, #1 columns: Array[String], #2 values: Array[Array[ColumnValue]]) {
   let #4 row: fn(Array[ColumnValue]) -> Query = fn(#3 values: Array[ColumnValue]) sql(Array[String].of("(", ")"), Array[SqlPart].of(impl ToSql for Query.to_sql(list[ColumnValue] by {impl ToSql for ColumnValue}(#3))))
   sql(Array[String].of("insert into ", " (", ") values ", ""), Array[SqlPart].of(impl ToSql for Query.to_sql(identifier(#0)), impl ToSql for Query.to_sql(join(impl Iter for Array[T].map[String, Query, ()](#1, identifier), sql(Array[String].of(", "), Array[SqlPart].of()))), impl ToSql for Query.to_sql(join(impl Iter for Array[T].map[Array[ColumnValue], Query, ()](#2, #4), sql(Array[String].of(", "), Array[SqlPart].of())))))
+}
+fn kind(#0 query: Query) {
+  let mut #1 prefix: String = ""
+  let mut #2 waiting: List[(Query, usize)] = from_array[(Query, usize)](Array[(Query, usize)].of((Query { text: #0.text, parts: #0.parts }, 0usize)))
+  loop0 match #2 {
+    Link{_0: (#3 current: Query, #4 done: usize), _1: #5 rest: List[(Query, usize)]} => {
+      #1 = text_append_owned(#1, unwrap_or[String](get[String](#3.text, #4), ""))
+      match decided_kind(#1) {
+        Some{_0: #6 kind: String} => return #6
+        _ => ()
+      }
+      match get[SqlPart](#3.parts, #4) {
+        Some{_0: #7 part: SqlPart} => {
+          #2 = List[(Query, usize)].of((#3, usize.add(#4, 1usize))).before(#5)
+          let #9 after: String = match #7 {
+            Single{_0: _} => "$"
+            Piece{_0: #8 piece: Query} => {
+              #2 = List[(Query, usize)].of((#8, 0usize)).before(#2)
+              ""
+            }
+            Wrong{_0: _} => ""
+            NoRows{} => "select where false"
+            NoItems{} => "null"
+          }
+          #1 = text_append_owned(#1, #9)
+          match decided_kind(#1) {
+            Some{_0: #10 kind: String} => return #10
+            _ => ()
+          }
+        }
+        _ => {
+          #2 = #5
+          continue loop0
+        }
+      }
+    }
+    _ => break loop0
+  }
+  kind_of(#1)
 }
 fn written(#0 query: Query) {
   let mut #1 pieces: Array[String] = Array[String].of()
@@ -16895,7 +16949,7 @@ fn deepest() 32usize
 fn longest_line() 1048576usize
 fn written(#0 commands: Array[Array[Array[u8]]]) {
   let #1 end: Array[u8] = Array[u8].of(13u8, 10u8)
-  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #2 parts: Array[Array[u8]] = Array[Array[u8]].of()
   {
     let #3 items: Array[Array[Array[u8]]] = #0
     let mut #4 state: usize = impl Iter for Array[T].start[Array[Array[u8]]](#3)
@@ -16903,8 +16957,8 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
       Some{_0: (#6 command: Array[Array[u8]], #5 next: usize)} => {
         #4 = #5
         {
-          let #11 others: Array[u8] = to_bytes(join("*", usize.text(len[Array[u8]](#6)), "\r\n"))
-          #2 = array_concat_owned(#2, #11)
+          let #11 item: Array[u8] = to_bytes(join("*", usize.text(len[Array[u8]](#6)), "\r\n"))
+          #2 = array_push_owned(#2, #11)
           {
             let #7 items: Array[Array[u8]] = #6
             let mut #8 state: usize = impl Iter for Array[T].start[Array[u8]](#7)
@@ -16912,12 +16966,12 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
               Some{_0: (#10 part: Array[u8], #9 next: usize)} => {
                 #8 = #9
                 {
-                  let #12 others: Array[u8] = to_bytes(join("$", usize.text(len[u8](#10)), "\r\n"))
-                  #2 = array_concat_owned(#2, #12)
-                  let #13 others: Array[u8] = #10
-                  #2 = array_concat_owned(#2, #13)
-                  let #14 others: Array[u8] = #1
-                  #2 = array_concat_owned(#2, #14)
+                  let #12 item: Array[u8] = to_bytes(join("$", usize.text(len[u8](#10)), "\r\n"))
+                  #2 = array_push_owned(#2, #12)
+                  let #13 item: Array[u8] = #10
+                  #2 = array_push_owned(#2, #13)
+                  let #14 item: Array[u8] = #1
+                  #2 = array_push_owned(#2, #14)
                   ()
                 }
               }
@@ -16929,7 +16983,7 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
       _ => break loop0
     }
   }
-  array_share(#2)
+  flatten[u8](#2)
 }
 fn replies[E](#0 start: Rest, #1 count: usize, #2 most_bytes: usize, #3 more: fn() -> Array[u8] does (E, Fail[WireError])) does (E, Fail[WireError]) {
   let mut #4 buffer: Array[u8] = #0.bytes
@@ -17213,6 +17267,33 @@ fn text(#0 command: RedisCommand) {
   join(impl Iter for Array[T].filter[String, ()](split(replace(join(#4, ""), "\n", " "), " "), fn(#5 word: String) not(is_empty(#5))), " ")
 }
 fn parts(#0 command: RedisCommand) #0.parts
+fn name(#0 command: RedisCommand) {
+  {
+    let #1 items: Array[(usize, String)] = enumerate[String](#0.template)
+    let mut #2 state: usize = impl Iter for Array[T].start[(usize, String)](#1)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#1, #2) {
+      Some{_0: ((#4 index: usize, #5 piece: String), #3 next: usize)} => {
+        #2 = #3
+        {
+          let #6 rendered: String = match usize.equal(#4, 0usize) {
+            true => #5
+            false => join("$", usize.text(#4), #5)
+          }
+          let #7 spaced: String = match contains(#6, "\n") {
+            true => replace(#6, "\n", " ")
+            false => #6
+          }
+          match impl Iter for Array[T].find[String, ()](split(#7, " "), fn(#8 word: String) not(is_empty(#8))) {
+            Some{_0: #9 word: String} => return to_lower(#9)
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  ""
+}
 fn ToParts.array_to_parts[Self: ToParts](#0 items: Array[Self]) impl Iter for Array[T].flat_map[Self, Array[u8], ()](#0, fn(#1 item: Self) to_parts[Self] by {#0}(#1))
 fn impl ToParts for String.to_parts(#0 self: String) Array[Array[u8]].of(to_bytes(#0))
 fn impl ToParts for i32.to_parts(#0 self: i32) Array[Array[u8]].of(to_bytes(join(i32.text(#0))))
@@ -17246,8 +17327,8 @@ fn check(#0 command: RedisCommand) does Fail[RedisError] {
   }
   perform Fail[RedisError].raise(RedisError.BadValue { _0: join("`", word(#0, 0usize), "` changes a connection that others use too: ", #1) })
 }
-fn only_reads(#0 command: RedisCommand) contains[String] by {impl Eq for String}(readers(), word(#0, 0usize))
-fn readers() split(replace("get mget strlen getrange exists type ttl pttl expiretime pexpiretime scan keys dbsize randomkey\ndump lcs getbit bitcount bitpos pfcount ping echo time info memory object\nhget hmget hgetall hexists hlen hkeys hvals hstrlen hscan hrandfield httl hpttl\nlrange llen lindex lpos\nsismember smismember smembers scard sinter sintercard sunion sdiff sscan srandmember\nzscore zmscore zrange zrevrange zrangebyscore zrevrangebyscore zrangebylex zrevrangebylex zrank\nzrevrank zcard zcount zlexcount zscan zrandmember zinter zunion zdiff zintercard\nxlen xrange xrevrange xread xinfo xpending\ngeopos geodist geosearch geohash eval_ro evalsha_ro fcall_ro json.get json.mget", "\n", " "), " ")
+fn only_reads(#0 command: RedisCommand) contains[String] by {impl Eq for String}(reads, word(#0, 0usize))
+fn reads() split(replace("get mget strlen getrange exists type ttl pttl expiretime pexpiretime scan keys dbsize randomkey\ndump lcs getbit bitcount bitpos pfcount ping echo time info memory object\nhget hmget hgetall hexists hlen hkeys hvals hstrlen hscan hrandfield httl hpttl\nlrange llen lindex lpos\nsismember smismember smembers scard sinter sintercard sunion sdiff sscan srandmember\nzscore zmscore zrange zrevrange zrangebyscore zrevrangebyscore zrangebylex zrevrangebylex zrank\nzrevrank zcard zcount zlexcount zscan zrandmember zinter zunion zdiff zintercard\nxlen xrange xrevrange xread xinfo xpending\ngeopos geodist geosearch geohash eval_ro evalsha_ro fcall_ro json.get json.mget", "\n", " "), " ")
 fn reason(#0 command: RedisCommand, #1 code: String, #2 message: String) {
   match contains[String] by {impl Eq for String}(Array[String].of("MOVED", "ASK", "CROSSSLOT"), #1) {
     true => return "the server is one of a cluster, whose servers share the keys, and only a server on its own is supported"
@@ -17393,33 +17474,43 @@ fn takes_all(mut #0 shape: Shape) loop0 return match #0 {
 }
 fn read[T: Decode](#0 bytes: Array[u8]) does Fail[RedisError] {
   let #1 shape: Shape = shape[T] by {#0.Shaped}()
-  let #13 read: Result[T, DecodeError] = match #1 {
+  let #16 read: Result[T, DecodeError] = match #1 {
     Binary{} => try #2 handler: Fail[DecodeError] decode[T] by {#0}(Value.Bytes { _0: #0 }) with #2
-    _ => {
+    AnyText{} => {
       let #4 text: String = match from_bytes(#0) {
         Some{_0: #3 value: String} => #3
         None{} => perform Fail[RedisError].raise(RedisError.Unreadable { _0: "it is not text in UTF-8" })
       }
-      match (#1, try #5 handler: Fail[DecodeError] parse(#4) with #5) {
-        ((AnyText{}, _) | (_, Err{_0: _})) => try #6 handler: Fail[DecodeError] decode[T] by {#0}(Value.Text { _0: #4 }) with #6
-        (_, Ok{_0: Number{_0: #7 number: Number}}) => match try #8 handler: Fail[DecodeError] decode[T] by {#0}(Value.Number { _0: #7 }) with #8 {
-          Ok{_0: #9 value: T} => Result[T, DecodeError].Ok { _0: #9 }
-          Err{_0: _} => try #10 handler: Fail[DecodeError] decode[T] by {#0}(Value.Text { _0: #4 }) with #10
+      try #5 handler: Fail[DecodeError] decode[T] by {#0}(Value.Text { _0: #4 }) with #5
+    }
+    _ => {
+      let #7 text: String = match from_bytes(#0) {
+        Some{_0: #6 value: String} => #6
+        None{} => perform Fail[RedisError].raise(RedisError.Unreadable { _0: "it is not text in UTF-8" })
+      }
+      match try #8 handler: Fail[DecodeError] parse(#7) with #8 {
+        Err{_0: _} => try #9 handler: Fail[DecodeError] decode[T] by {#0}(Value.Text { _0: #7 }) with #9
+        Ok{_0: Number{_0: #10 number: Number}} => match try #11 handler: Fail[DecodeError] decode[T] by {#0}(Value.Number { _0: #10 }) with #11 {
+          Ok{_0: #12 value: T} => Result[T, DecodeError].Ok { _0: #12 }
+          Err{_0: _} => try #13 handler: Fail[DecodeError] decode[T] by {#0}(Value.Text { _0: #7 }) with #13
         }
-        (_, Ok{_0: #11 value: Value}) => try #12 handler: Fail[DecodeError] decode[T] by {#0}(#11) with #12
+        Ok{_0: #14 value: Value} => try #15 handler: Fail[DecodeError] decode[T] by {#0}(#14) with #15
       }
     }
   }
-  match #13 {
-    Ok{_0: #14 value: T} => #14
-    Err{_0: #15 error: DecodeError} => perform Fail[RedisError].raise(fn(#16 error: DecodeError) {
-      let #17 text: String = unwrap_or[String](from_bytes(#0), "")
-      let #20 given: Value = match (#1, try #18 handler: Fail[DecodeError] parse(#17) with #18) {
-        (((AnyText{} | Binary{}), _) | (_, Err{_0: _})) => Value.Text { _0: #17 }
-        (_, Ok{_0: #19 value: Value}) => #19
+  match #16 {
+    Ok{_0: #17 value: T} => #17
+    Err{_0: #18 error: DecodeError} => perform Fail[RedisError].raise(fn(#19 error: DecodeError) {
+      let #20 text: String = unwrap_or[String](from_bytes(#0), "")
+      let #23 given: Value = match #1 {
+        (AnyText{} | Binary{}) => Value.Text { _0: #20 }
+        _ => match try #21 handler: Fail[DecodeError] parse(#20) with #21 {
+          Err{_0: _} => Value.Text { _0: #20 }
+          Ok{_0: #22 value: Value} => #22
+        }
       }
-      RedisError.Unreadable { _0: misfit(#1, #20, #16) }
-    }(#15))
+      RedisError.Unreadable { _0: misfit(#1, #23, #19) }
+    }(#18))
   }
 }
 fn misfit(#0 shape: Shape, #1 given: Value, #2 error: DecodeError) {
@@ -19902,30 +19993,29 @@ fn seconds(#0 digits: Array[u8]) does Fail[Reply] match try #1 handler: Fail[Num
     millis(unwrap_or[i64](impl Numeric for f64.try_to_i64(f64.multiply(impl Ord for f64.min(#4, f64.divide(convert_i64_to_f64(#5), 1000.0f64)), 1000.0f64)), #5))
   }
 }
-fn logged[T, E](#0 longest: Duration, #1 body: fn() -> T does (Redis, E)) does (Redis, E, Clock, Log) handle watched[T, E](#1) with #16 {
-  #16 handler: Seen
+fn logged[T, E](#0 longest: Duration, #1 body: fn() -> T does (Redis, E)) does (Redis, E, Clock, Log) handle watched[T, E](#1) with #15 {
+  #15 handler: Seen
     see(#2 commands: Array[RedisCommand], #3 wait: Duration, #4 millis: f64, #5 ended: Result[Answers, RedisError]) => {
-      let #6 command: Field = new[String] by {impl Debug for String}("command", shown(#2))
       match #5 {
-        Err{_0: #7 error: RedisError} => warning("Redis failed", Array[Field].of(new[f64] by {impl Debug for f64}("millis", #4), new[String] by {impl Debug for String}("failure", join(impl Display for RedisError.display(#7))), #6))
-        Ok{_0: {waited: #8 waited: Duration, replies: #9 replies: Array[Reply]}} => {
+        Err{_0: #6 error: RedisError} => warning("Redis failed", Array[Field].of(new[f64] by {impl Debug for f64}("millis", #4), new[String] by {impl Debug for String}("failure", join(impl Display for RedisError.display(#6))), new[String] by {impl Debug for String}("command", shown(#2))))
+        Ok{_0: {waited: #7 waited: Duration, replies: #8 replies: Array[Reply]}} => {
           {
-            let #10 items: Array[Reply] = #9
-            let mut #11 state: usize = impl Iter for Array[T].start[Reply](#10)
-            loop0 match impl Iter for Array[T].next[Reply](#10, #11) {
-              Some{_0: (#13 reply: Reply, #12 next: usize)} => {
-                #11 = #12
-                match code(#13) {
-                  Some{_0: #14 code: String} => warning("Redis refused a command", Array[Field].of(new[String] by {impl Debug for String}("failure", #14), #6))
+            let #9 items: Array[Reply] = #8
+            let mut #10 state: usize = impl Iter for Array[T].start[Reply](#9)
+            loop0 match impl Iter for Array[T].next[Reply](#9, #10) {
+              Some{_0: (#12 reply: Reply, #11 next: usize)} => {
+                #10 = #11
+                match code(#12) {
+                  Some{_0: #13 code: String} => warning("Redis refused a command", Array[Field].of(new[String] by {impl Debug for String}("failure", #13), new[String] by {impl Debug for String}("command", shown(#2))))
                   _ => ()
                 }
               }
               _ => break loop0
             }
           }
-          let #15 ran: f64 = f64.subtract(#4, in_millis(#8))
+          let #14 ran: f64 = f64.subtract(#4, in_millis(#7))
           match f64.greater(#4, in_millis(unwrap_or[Duration](try_add(#0, #3), #3))) {
-            true => warning("slow command", Array[Field].of(new[f64] by {impl Debug for f64}("millis", #15), new[f64] by {impl Debug for f64}("waited_millis", in_millis(#8)), #6))
+            true => warning("slow command", Array[Field].of(new[f64] by {impl Debug for f64}("millis", #14), new[f64] by {impl Debug for f64}("waited_millis", in_millis(#7)), new[String] by {impl Debug for String}("command", shown(#2))))
             false => ()
           }
         }
@@ -20033,7 +20123,7 @@ fn shown(#0 commands: Array[RedisCommand]) {
 }
 fn name_of(#0 commands: Array[RedisCommand]) match #0 {
   [] => "listen"
-  [#1 command: RedisCommand] => to_lower(unwrap_or[String](first[String](split(text(#1), " ")), ""))
+  [#1 command: RedisCommand] => name(#1)
   _ => "several"
 }
 fn kind(#0 error: RedisError) match #0 {
@@ -20791,44 +20881,66 @@ fn each(#0 rows: Rows) {
   let #1 columns: Columns = columns_of(columns(#0))
   impl Iter for Array[T].map[Array[ColumnValue], Row, ()](values(#0), fn(#2 values: Array[ColumnValue]) Row { columns: #1, values: #2 })
 }
+fn optional(#0 rows: Rows) does Fail[DatabaseError] {
+  let #1 values: Array[Array[ColumnValue]] = values(#0)
+  match len[Array[ColumnValue]](#1) {
+    0usize => Option[Row].None { }
+    1usize => {
+      let #2 values: Array[ColumnValue] = unwrap_or[Array[ColumnValue]](get[Array[ColumnValue]](#1, 0usize), Array[ColumnValue].of())
+      Option[Row].Some { _0: Row { columns: columns_of(columns(#0)), values: #2 } }
+    }
+    _ => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { })
+  }
+}
 fn columns_of(#0 all: Array[Column]) {
-  let #2 names: Array[String] = sort[String] by {impl Ord for String}(impl Iter for Array[T].map[Column, String, ()](#0, fn(#1 column: Column) #1.name), false)
-  let #4 have_doubles: Bool = impl Iter for Array[T].any[Array[String], ()](windows[String](#2, 2usize), fn(#3 pair: Array[String]) String.equal(array_element(#3, 0usize), array_element(#3, 1usize)))
-  Columns { all: #0, have_doubles: #4 }
+  let #5 places: Array[(String, usize)] = sort_by[(String, usize), String, ()] by {impl Ord for String}(impl Iter for Array[T].map[(usize, Column), (String, usize), ()](enumerate[Column](#0), fn(#1 entry: (usize, Column)) {
+    let (#2 position: usize, #3 column: Column) = #1
+    (#3.name, #2)
+  }), fn(#4 entry: (String, usize)) #4.0, false)
+  let #7 have_doubles: Bool = impl Iter for Array[T].any[Array[(String, usize)], ()](windows[(String, usize)](#5, 2usize), fn(#6 pair: Array[(String, usize)]) String.equal(array_element(#6, 0usize).0, array_element(#6, 1usize).0))
+  Columns { all: #0, places: #5, have_doubles: #7 }
 }
 fn column[T: FromColumn](#0 row: Row, #1 name: String) does Fail[DatabaseError] {
   let #2 columns: Array[Column] = #0.columns.all
-  let mut #3 found: usize = len[Column](#2)
-  {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[Column](#2))
-    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
-      Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
-        #5 = #6
-        {
-          match String.not_equal(array_element(#2, #7).name, #1) {
-            true => continue loop0
-            false => ()
+  let #3 places: Array[(String, usize)] = #0.columns.places
+  let mut #4 low: usize = 0usize
+  let mut #5 high: usize = len[(String, usize)](#3)
+  loop0 match usize.less(#4, #5) {
+    true => {
+      let #6 middle: usize = usize.add(#4, usize.divide(usize.subtract(#5, #4), 2usize))
+      match get[(String, usize)](#3, #6) {
+        Some{_0: (#7 found: String, _)} => match String.less(#7, #1) {
+          true => {
+            #4 = usize.add(#6, 1usize)
+            ()
           }
-          match usize.less(#3, len[Column](#2)) {
-            true => fail(#1, "the answer has more than one column with this name; give them different names with `as`")
-            false => ()
-          }
-          #3 = #7
-          match not(#0.columns.have_doubles) {
-            true => break loop0
-            false => ()
+          false => {
+            #5 = #6
+            ()
           }
         }
+        _ => break loop0
       }
-      _ => break loop0
     }
+    false => break loop0
   }
-  match usize.equal(#3, len[Column](#2)) {
-    true => fail(#1, "the answer has no such column")
-    false => ()
+  match get[(String, usize)](#3, #4) {
+    Some{_0: (#8 found: String, #9 position: usize)} => {
+      match String.not_equal(#8, #1) {
+        true => fail(#1, "the answer has no such column")
+        false => ()
+      }
+      match get[(String, usize)](#3, usize.add(#4, 1usize)) {
+        Some{_0: (#10 next: String, _)} => match String.equal(#10, #8) {
+          true => fail(#1, "the answer has more than one column with this name; give them different names with `as`")
+          false => ()
+        }
+        _ => ()
+      }
+      from_column[T] by {#0}(cell(array_element(#2, #9), array_element(#0.values, #9)))
+    }
+    _ => fail(#1, "the answer has no such column")
   }
-  from_column[T] by {#0}(cell(array_element(#2, #3), array_element(#0.values, #3)))
 }
 fn fail(#0 column: String, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #0, problem: #1 })
 fn check_count(#0 row: Row, #1 wanted: usize) does Fail[DatabaseError] {
@@ -20905,6 +21017,37 @@ fn shortened(#0 text: String) {
     true => #1
     false => join(take(#1, 1000usize), "..")
   }
+}
+fn decided_kind(#0 text: String) {
+  let mut #1 rest: String = trim_start(#0)
+  loop0 match starts_with(#1, "--") {
+    true => match split_once(#1, "\n") {
+      Some{_0: #2 parts: (String, String)} => {
+        #1 = trim_start(#2.1)
+        ()
+      }
+      None{} => return Option[String].None { }
+    }
+    false => break loop0
+  }
+  match is_empty(#1) {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let #3 first: String = to_lower(take(#1, 6usize))
+  let #4 kinds: Array[String] = Array[String].of("select", "insert", "update", "delete")
+  match impl Iter for Array[T].find[String, ()](#4, fn(#5 kind: String) String.equal(#3, #5)) {
+    Some{_0: #6 kind: String} => return Option[String].Some { _0: #6 }
+    _ => ()
+  }
+  match match usize.less(char_len(#1), 6usize) {
+    true => impl Iter for Array[T].any[String, ()](#4, fn(#7 kind: String) starts_with(#7, #3))
+    false => false
+  } {
+    true => return Option[String].None { }
+    false => ()
+  }
+  Option[String].Some { _0: "other" }
 }
 fn kind_of(#0 text: String) {
   let mut #1 rest: String = trim_start(#0)
@@ -20985,9 +21128,21 @@ fn around(#0 transaction: Option[Transaction]) does (Begun[Open], Trace) {
     None{} => perform Trace.current()
   }
 }
-fn end(#0 span: Option[Started], #1 text: String, #2 fields: Array[Field], #3 has_failed: Bool) does Trace {
-  let #4 shown: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("db.query.text", shortened(#1)))
-  end_span(#0, kind_of(#1), SpanKind.Client { }, concat[Field](#4, #2), #3)
+fn end(#0 span: Option[Started], #1 text: String, #2 fields: Array[Field], #3 has_failed: Bool) does Trace match #0 {
+  Some{_0: #4 span: Started} => {
+    let #5 shown: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("db.query.text", shortened(#1)))
+    end_span(Option[Started].Some { _0: #4 }, kind_of(#1), SpanKind.Client { }, concat[Field](#5, #2), #3)
+  }
+  _ => return ()
+}
+fn end_query(#0 span: Option[Started], #1 query: Query, #2 fields: Array[Field], #3 has_failed: Bool) does Trace match #0 {
+  Some{_0: #4 span: Started} => {
+    let #5 kind: String = kind(#1)
+    let #6 text: String = text(#1)
+    let #7 shown: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("db.query.text", shortened(#6)))
+    end_span(Option[Started].Some { _0: #4 }, #5, SpanKind.Client { }, concat[Field](#7, #2), #3)
+  }
+  _ => return ()
 }
 fn traced[T, E](#0 body: fn() -> T does (E, Database)) does (E, Trace, Database) remembered[Open, T, (E, Trace, Database)](fn() does (Begun[Open], E, Trace, Database) handle #0() with #8 {
   #8 handler: Database
@@ -20998,7 +21153,7 @@ fn traced[T, E](#0 body: fn() -> T does (E, Database)) does (E, Trace, Database)
         Ok{_0: #5 rows: Rows} => Array[Field].of(new[usize] by {impl Debug for usize}("db.response.returned_rows", count(#5)), new[f64] by {impl Debug for f64}("waited_millis", millis(waited(#5))))
         Err{_0: #6 error: DatabaseError} => Array[Field].of(message(#6))
       }
-      end(#3, text(#2), #7, is_err[Rows, DatabaseError](#4))
+      end_query(#3, #2, #7, is_err[Rows, DatabaseError](#4))
       resume(#4)
     }
     open_rows(#9 transaction: Option[Transaction], #10 query: Query) => {
@@ -21006,72 +21161,76 @@ fn traced[T, E](#0 body: fn() -> T does (E, Database)) does (E, Trace, Database)
       let #12 opened: Result[OpenRows, DatabaseError] = perform Database.open_rows(#9, #10)
       match #12 {
         Ok{_0: #13 rows: OpenRows} => {
-          let #14 open: Open = Open { span: #11, text: text(#10), has_failed: false }
-          perform Begun[Open].keep(Key.OfStream { _0: number_of(#13) }, #14)
+          let #14 text: String = match is_some[Started](#11) {
+            true => text(#10)
+            false => ""
+          }
+          let #15 open: Open = Open { span: #11, text: #14, has_failed: false }
+          perform Begun[Open].keep(Key.OfStream { _0: number_of(#13) }, #15)
         }
-        Err{_0: #15 error: DatabaseError} => end(#11, text(#10), Array[Field].of(message(#15)), true)
+        Err{_0: #16 error: DatabaseError} => end_query(#11, #10, Array[Field].of(message(#16)), true)
       }
       resume(#12)
     }
-    next_rows(#16 rows: OpenRows) => {
-      let #17 part: Result[Option[Rows], DatabaseError] = perform Database.next_rows(#16)
-      match #17 {
-        Err{_0: #18 error: DatabaseError} => ended[Trace](Key.OfStream { _0: number_of(#16) }, fn(#19 open: Open) does Trace end(#19.span, #19.text, Array[Field].of(message(#18)), true))
+    next_rows(#17 rows: OpenRows) => {
+      let #18 part: Result[Option[Rows], DatabaseError] = perform Database.next_rows(#17)
+      match #18 {
+        Err{_0: #19 error: DatabaseError} => ended[Trace](Key.OfStream { _0: number_of(#17) }, fn(#20 open: Open) does Trace end(#20.span, #20.text, Array[Field].of(message(#19)), true))
         _ => ()
       }
-      resume(#17)
+      resume(#18)
     }
-    close_rows(#20 rows: OpenRows) => {
-      perform Database.close_rows(#20)
-      ended[Trace](Key.OfStream { _0: number_of(#20) }, fn(#21 open: Open) does Trace end(#21.span, #21.text, Array[Field].of(), false))
+    close_rows(#21 rows: OpenRows) => {
+      perform Database.close_rows(#21)
+      ended[Trace](Key.OfStream { _0: number_of(#21) }, fn(#22 open: Open) does Trace end(#22.span, #22.text, Array[Field].of(), false))
       resume(())
     }
-    copy_rows(#22 transaction: Option[Transaction], #23 table: String, #24 columns: Array[String], #25 rows: Array[Array[ColumnValue]]) => {
-      let #26 span: Option[Started] = begin_span(around(#22))
-      let #27 count: usize = len[Array[ColumnValue]](#25)
-      let #28 added: Result[Unit, DatabaseError] = perform Database.copy_rows(#22, #23, #24, #25)
-      let #30 fields: Array[Field] = match #28 {
-        Ok{_0: _} => Array[Field].of(new[usize] by {impl Debug for usize}("rows", #27))
-        Err{_0: #29 error: DatabaseError} => Array[Field].of(new[usize] by {impl Debug for usize}("rows", #27), message(#29))
+    copy_rows(#23 transaction: Option[Transaction], #24 table: String, #25 columns: Array[String], #26 rows: Array[Array[ColumnValue]]) => {
+      let #27 span: Option[Started] = begin_span(around(#23))
+      let #28 count: usize = len[Array[ColumnValue]](#26)
+      let #29 added: Result[Unit, DatabaseError] = perform Database.copy_rows(#23, #24, #25, #26)
+      let #31 fields: Array[Field] = match #29 {
+        Ok{_0: _} => Array[Field].of(new[usize] by {impl Debug for usize}("rows", #28))
+        Err{_0: #30 error: DatabaseError} => Array[Field].of(new[usize] by {impl Debug for usize}("rows", #28), message(#30))
       }
-      end(#26, join("insert into ", #23), #30, is_err[Unit, DatabaseError](#28))
-      resume(#28)
+      end(#27, join("insert into ", #24), #31, is_err[Unit, DatabaseError](#29))
+      resume(#29)
     }
-    apply(#31 migrations: Array[Migration], #32 within: Duration) => {
-      let #33 span: Option[Started] = begin_span(perform Trace.current())
-      let #34 applied: Result[Unit, DatabaseError] = perform Database.apply(#31, #32)
-      let #36 fields: Array[Field] = match #34 {
+    apply(#32 migrations: Array[Migration], #33 within: Duration) => {
+      let #34 span: Option[Started] = begin_span(perform Trace.current())
+      let #35 applied: Result[Unit, DatabaseError] = perform Database.apply(#32, #33)
+      let #37 fields: Array[Field] = match #35 {
         Ok{_0: _} => Array[Field].of()
-        Err{_0: #35 error: DatabaseError} => Array[Field].of(message(#35))
+        Err{_0: #36 error: DatabaseError} => Array[Field].of(message(#36))
       }
-      end_span(#33, "migrate", SpanKind.Internal { }, #36, is_err[Unit, DatabaseError](#34))
-      resume(#34)
+      end_span(#34, "migrate", SpanKind.Internal { }, #37, is_err[Unit, DatabaseError](#35))
+      resume(#35)
     }
-    begin(#37 transaction: Option[Transaction], #38 isolation: Isolation, #39 read_only: Bool) => {
-      let #40 span: Option[Started] = begin_span(around(#37))
-      let #41 begun: Result[Transaction, DatabaseError] = perform Database.begin(#37, #38, #39)
-      match #41 {
-        Ok{_0: #42 transaction: Transaction} => {
-          let #43 open: Open = Open { span: #40, text: "", has_failed: true }
-          perform Begun[Open].keep(Key.OfTransaction { _0: number(#42) }, #43)
+    begin(#38 transaction: Option[Transaction], #39 isolation: Isolation, #40 read_only: Bool) => {
+      let #41 span: Option[Started] = begin_span(around(#38))
+      let #42 begun: Result[Transaction, DatabaseError] = perform Database.begin(#38, #39, #40)
+      match #42 {
+        Ok{_0: #43 transaction: Transaction} => {
+          let #44 open: Open = Open { span: #41, text: "", has_failed: true }
+          perform Begun[Open].keep(Key.OfTransaction { _0: number(#43) }, #44)
         }
-        Err{_0: #44 error: DatabaseError} => end_span(#40, "transaction", SpanKind.Internal { }, Array[Field].of(message(#44)), true)
+        Err{_0: #45 error: DatabaseError} => end_span(#41, "transaction", SpanKind.Internal { }, Array[Field].of(message(#45)), true)
       }
-      resume(#41)
+      resume(#42)
     }
-    commit(#45 transaction: Transaction) => {
-      let #46 number: i64 = number(#45)
-      let #47 kept: Result[Unit, DatabaseError] = perform Database.commit(#45)
-      match is_ok[Unit, DatabaseError](#47) {
-        true => perform Begun[Open].change(Key.OfTransaction { _0: #46 }, fn(#48 open: Open) Open { has_failed: false, span: #48.span, text: #48.text })
+    commit(#46 transaction: Transaction) => {
+      let #47 number: i64 = number(#46)
+      let #48 kept: Result[Unit, DatabaseError] = perform Database.commit(#46)
+      match is_ok[Unit, DatabaseError](#48) {
+        true => perform Begun[Open].change(Key.OfTransaction { _0: #47 }, fn(#49 open: Open) Open { has_failed: false, span: #49.span, text: #49.text })
         false => ()
       }
-      resume(#47)
+      resume(#48)
     }
-    finish(#49 transaction: Transaction) => {
-      let #50 number: i64 = number(#49)
-      perform Database.finish(#49)
-      ended[Trace](Key.OfTransaction { _0: #50 }, fn(#51 open: Open) does Trace end_span(#51.span, "transaction", SpanKind.Internal { }, Array[Field].of(), #51.has_failed))
+    finish(#50 transaction: Transaction) => {
+      let #51 number: i64 = number(#50)
+      perform Database.finish(#50)
+      ended[Trace](Key.OfTransaction { _0: #51 }, fn(#52 open: Open) does Trace end_span(#52.span, "transaction", SpanKind.Internal { }, Array[Field].of(), #52.has_failed))
       resume(())
     }
 })
@@ -68059,6 +68218,7 @@ let lifetime
 let no_rest
 let deepest
 let longest_line
+let reads
 let lowest
 let within
 let for_ever

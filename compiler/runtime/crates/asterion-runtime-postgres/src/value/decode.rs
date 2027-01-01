@@ -1,5 +1,7 @@
 //! Values that the server sends, in its binary form.
 
+use std::fmt::Write as _;
+
 use asterion_runtime_database::Value;
 use asterion_runtime_values::text::HeldText;
 
@@ -40,11 +42,16 @@ pub(crate) fn text(raw: &[u8]) -> Option<HeldText> {
 
 /// The digits of a `uuid` with `-` between the groups.
 fn uuid(raw: &[u8]) -> Option<String> {
-    let number = u128::from_be_bytes(raw.try_into().ok()?);
-    let digits = format!("{number:032x}");
-    let groups = [0..8, 8..12, 12..16, 16..20, 20..32];
-    let groups: Option<Vec<&str>> = groups.into_iter().map(|group| digits.get(group)).collect();
-    Some(groups?.join("-"))
+    let bytes: [u8; 16] = raw.try_into().ok()?;
+    let mut written = String::with_capacity(36);
+    for (position, byte) in bytes.iter().enumerate() {
+        if matches!(position, 4 | 6 | 8 | 10) {
+            written.push('-');
+        }
+        // Writing to a `String` cannot fail.
+        write!(&mut written, "{byte:02x}").ok()?;
+    }
+    Some(written)
 }
 
 #[cfg(test)]

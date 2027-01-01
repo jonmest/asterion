@@ -12,7 +12,7 @@ use asterion_runtime_database::{
 use asterion_runtime_io::machine::leaving::Owed;
 use asterion_runtime_io::reactor;
 use asterion_runtime_tasks as tasks;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, oneshot};
 use tokio::time::{self, Duration, Instant};
 
 use crate::desk::{self, Desk};
@@ -124,15 +124,25 @@ impl Pool {
             Others::Run => self.settings.wait,
             Others::Stand => Duration::ZERO,
         };
-        let place = Arc::clone(&side.places).acquire_owned();
-        let place = {
-            let _waits = self.waiting.one_more();
-            time::timeout(wait, place).await
-        };
-        let place = match place {
-            Ok(Ok(place)) => place,
-            Ok(Err(_)) => return Err(Problem::NotConnected("the database was closed".to_owned())),
-            Err(_) => return Err(self.busy(access, others)),
+        let place = match Arc::clone(&side.places).try_acquire_owned() {
+            Ok(place) => place,
+            Err(TryAcquireError::Closed) => {
+                return Err(Problem::NotConnected("the database was closed".to_owned()));
+            }
+            Err(TryAcquireError::NoPermits) => {
+                let place = Arc::clone(&side.places).acquire_owned();
+                let place = {
+                    let _waits = self.waiting.one_more();
+                    time::timeout(wait, place).await
+                };
+                match place {
+                    Ok(Ok(place)) => place,
+                    Ok(Err(_)) => {
+                        return Err(Problem::NotConnected("the database was closed".to_owned()));
+                    }
+                    Err(_) => return Err(self.busy(access, others)),
+                }
+            }
         };
         let free = side.idle().pop();
         let link = if let Some(link) = free {

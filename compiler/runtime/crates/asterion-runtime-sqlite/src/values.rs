@@ -177,36 +177,77 @@ pub(crate) fn read(value: ValueRef<'_>) -> Value {
     }
 }
 
-/// The type of a column of an answer: that of its values, because `SQLite` says none for what a
-/// statement calculates.
-pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
-    let mut found = None;
-    let values = rows.iter().filter_map(|row| row.get(position));
-    for value in values {
-        let kind = match value {
-            Value::Whole(_) => "INTEGER",
-            Value::Float(_) => "REAL",
-            Value::Text(_) | Value::Unread => "TEXT",
-            Value::Bytes(_) => "BLOB",
-            Value::Null
-            | Value::Flag(_)
-            | Value::Exact(_)
-            | Value::Moment(_)
-            | Value::Day(_)
-            | Value::Hours(_)
-            | Value::Shown { .. }
-            | Value::Id(_)
-            | Value::Document(_)
-            | Value::Items(_)
-            | Value::Length(_)
-            | Value::Large(_) => continue,
-        };
-        match found {
-            Some(other) if other != kind => return "ANY",
-            _ => found = Some(kind),
+/// The kind of an answer column, as its values are read, so that no second scan is needed.
+pub(crate) struct Kinds {
+    states: Vec<Option<&'static str>>,
+}
+
+impl Kinds {
+    /// Kinds for `width` columns, none known before a value comes.
+    pub(crate) fn new(width: usize) -> Kinds {
+        Kinds {
+            states: vec![None; width],
         }
     }
-    found.unwrap_or("ANY")
+
+    /// Notes a value of the column at `position`.
+    pub(crate) fn note(&mut self, position: usize, value: &Value) {
+        let Some(kind) = kind_of(value) else {
+            return;
+        };
+        let Some(state) = self.states.get_mut(position) else {
+            return;
+        };
+        *state = match *state {
+            None => Some(kind),
+            Some(other) if other == kind => Some(other),
+            Some(_) => Some("ANY"),
+        };
+    }
+
+    /// The kind of the column at `position`.
+    pub(crate) fn kind(&self, position: usize) -> &'static str {
+        self.states
+            .get(position)
+            .copied()
+            .flatten()
+            .unwrap_or("ANY")
+    }
+}
+
+/// The kind of one value, or `None` for one that does not say.
+fn kind_of(value: &Value) -> Option<&'static str> {
+    match value {
+        Value::Whole(_) => Some("INTEGER"),
+        Value::Float(_) => Some("REAL"),
+        Value::Text(_) | Value::Unread => Some("TEXT"),
+        Value::Bytes(_) => Some("BLOB"),
+        Value::Null
+        | Value::Flag(_)
+        | Value::Exact(_)
+        | Value::Moment(_)
+        | Value::Day(_)
+        | Value::Hours(_)
+        | Value::Shown { .. }
+        | Value::Id(_)
+        | Value::Document(_)
+        | Value::Items(_)
+        | Value::Length(_)
+        | Value::Large(_) => None,
+    }
+}
+
+/// The type of a column of an answer: that of its values, because `SQLite` says none for what a
+/// statement calculates.
+#[cfg(test)]
+pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
+    let mut kinds = Kinds::new(position.saturating_add(1));
+    for row in rows {
+        if let Some(value) = row.get(position) {
+            kinds.note(position, value);
+        }
+    }
+    kinds.kind(position)
 }
 
 #[cfg(test)]
@@ -214,7 +255,7 @@ mod tests {
     use asterion_runtime_database::Value;
     use rusqlite::types::{Value as Stored, ValueRef};
 
-    use super::{Given, kind, parameter};
+    use super::{Given, Kinds, kind, parameter};
 
     fn text(value: &Value) -> Option<String> {
         match parameter(String::new, value).ok()? {
@@ -270,5 +311,29 @@ mod tests {
         assert_eq!(kind(&rows, 0), "TEXT");
         assert_eq!(kind(&rows, 1), "ANY");
         assert_eq!(kind(&rows, 2), "ANY");
+    }
+
+    // [PRG-70]
+    #[test]
+    fn kinds_are_learned_as_the_values_come() {
+        let mut kinds = Kinds::new(4);
+        let first = [
+            Value::Null,
+            Value::Whole(1),
+            Value::Bytes(vec![1]),
+            Value::Text("a".into()),
+        ];
+        for (position, value) in first.iter().enumerate() {
+            kinds.note(position, value);
+        }
+        kinds.note(0, &Value::Null);
+        assert_eq!(kinds.kind(0), "ANY");
+        kinds.note(0, &Value::Whole(2));
+        kinds.note(1, &Value::Whole(2));
+        kinds.note(2, &Value::Unread);
+        assert_eq!(kinds.kind(0), "INTEGER");
+        assert_eq!(kinds.kind(1), "INTEGER");
+        assert_eq!(kinds.kind(2), "ANY");
+        assert_eq!(kinds.kind(3), "TEXT");
     }
 }

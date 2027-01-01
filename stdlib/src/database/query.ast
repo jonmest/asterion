@@ -2,6 +2,7 @@
 
 import std/core/decimal (Decimal)
 import std/core/list (List) as lists
+import std/database/shown (kind_of) as kinds
 import std/database/value (ColumnValue)
 import std/encoding (Value)
 import std/encoding/json
@@ -250,6 +251,40 @@ pub(pkg) fn insert(
 ) -> Query {
   let row = fn(values: Array[ColumnValue]) sql"(${list(values)})"
   sql"insert into ${identifier(table)} (${join(columns.map(identifier), sql", ")}) values ${join(values.map(row), sql", ")}"
+}
+
+/// What a statement does, by its first word, without writing its whole text and values.
+pub(pkg) fn kind(query: local Query) -> String {
+  let mut prefix = ""
+  let mut waiting = List.from_array([(Query { text: query.text, parts: query.parts }, 0)])
+
+  while let [(current, done), ..rest] = waiting {
+    prefix = "${prefix}${current.text.get(done).unwrap_or("")}"
+    if let Some(kind) = kinds.decided_kind(prefix) { return kind }
+
+    let Some(part) = current.parts.get(done) else {
+      waiting = rest
+      continue
+    }
+
+    waiting = [(current, done + 1), ..rest]
+
+    let after = match part {
+      Single(_) => "$"
+      Piece(piece) => {
+        waiting = [(piece, 0), ..waiting]
+        ""
+      }
+      Wrong(_) => ""
+      NoRows => "select where false"
+      NoItems => "null"
+    }
+
+    prefix = "${prefix}${after}"
+    if let Some(kind) = kinds.decided_kind(prefix) { return kind }
+  }
+
+  kinds.kind_of(prefix)
 }
 
 /// A query as the database gets it.

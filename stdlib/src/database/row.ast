@@ -11,7 +11,11 @@ import std/system/uuid (Uuid)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 
 /// The columns of an answer. Two can have the same name, as after a join.
-type Columns = { all: Array[Column], have_doubles: Bool }
+type Columns = {
+  all: Array[Column],
+  places: Array[(String, usize)],
+  have_doubles: Bool,
+}
 
 /// One row of an answer.
 pub(pkg) opaque type Row = { columns: Columns, values: Array[ColumnValue] }
@@ -29,10 +33,30 @@ pub(pkg) fn each(rows: local Rows) -> Array[Row] {
   rows.values().map(fn(values) Row { columns, values })
 }
 
+/// The one row of an answer, or none, and `ManyRows` if there are more, without wrapping all of
+/// them first.
+pub(pkg) fn optional(rows: local Rows) -> Option[Row] does Fail[DatabaseError] {
+  let values = rows.values()
+  match values.len() {
+    0 => None
+    1 => {
+      let values = values.get(0).unwrap_or([])
+      Some(Row { columns: columns_of(rows.columns()), values })
+    }
+    _ => Fail.raise(ManyRows)
+  }
+}
+
 fn columns_of(all: Array[Column]) -> Columns {
-  let names = all.map(fn(column) column.name).sort()
-  let have_doubles = names.windows(2).any(fn(pair) pair[0] == pair[1])
-  Columns { all, have_doubles }
+  let places = all
+    .enumerate()
+    .map(fn(entry) {
+      let (position, column) = entry
+      (column.name, position)
+    })
+    .sort_by(fn(entry) entry.0)
+  let have_doubles = places.windows(2).any(fn(pair) pair[0].0 == pair[1].0)
+  Columns { all, places, have_doubles }
 }
 
 /// Types that a whole row can be read as: a record with `deriving (FromRow)`, whose fields are the
@@ -82,25 +106,31 @@ pub(pkg) trait FromRow {
 /// ```
 pub fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseError] {
   let columns = row.columns.all
-  let mut found = columns.len()
+  let places = row.columns.places
+  let mut low = 0
+  let mut high = places.len()
 
-  for position in 0..columns.len() {
-    if columns[position].name != name { continue }
-    if found < columns.len() {
+  while low < high {
+    let middle = low + (high - low) / 2
+    let Some((found, _)) = places.get(middle) else { break }
+    if found < name { low = middle + 1 } else { high = middle }
+  }
+
+  let Some((found, position)) = places.get(low) else {
+    fail(name, "the answer has no such column")
+  }
+  if found != name { fail(name, "the answer has no such column") }
+
+  if let Some((next, _)) = places.get(low + 1) {
+    if next == found {
       fail(
         name,
         "the answer has more than one column with this name; give them different names with `as`",
       )
     }
-    found = position
-    if !row.columns.have_doubles { break }
   }
 
-  if found == columns.len() {
-    fail(name, "the answer has no such column")
-  }
-
-  T.from_column(cell.cell(columns[found], row.values[found]))?
+  T.from_column(cell.cell(columns[position], row.values[position]))?
 }
 
 fn fail(column: String, problem: String) -> Never does Fail[DatabaseError] {

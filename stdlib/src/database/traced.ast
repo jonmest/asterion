@@ -4,6 +4,7 @@ import std/database/ask (Database)
 import std/database/begun (Begun, Key, remembered)
 import std/database/error (DatabaseError)
 import std/database/handles (Transaction)
+import std/database/query (Query, kind) as queries
 import std/database/shown (kind_of, millis, shortened)
 import std/observe/log (Field)
 import std/observe/trace (Span, SpanContext, SpanKind, Trace)
@@ -77,15 +78,30 @@ fn around(transaction: Option[Transaction]) -> Option[SpanContext] does Begun[Op
   }
 }
 
-/// Ends the span of a statement.
+/// Ends the span of a statement with text that is known already.
 fn end(
   span: Option[Started],
   text: String,
   fields: Array[Field],
   has_failed: Bool,
 ) -> Unit does Trace {
+  let Some(span) = span else { return () }
   let shown = [Field.new("db.query.text", shortened(text))]
-  end_span(span, kind_of(text), Client, shown.concat(fields), has_failed)
+  end_span(Some(span), kind_of(text), Client, shown.concat(fields), has_failed)
+}
+
+/// Ends the span of a query, without writing its text when nobody keeps the span.
+fn end_query(
+  span: Option[Started],
+  query: local Query,
+  fields: Array[Field],
+  has_failed: Bool,
+) -> Unit does Trace {
+  let Some(span) = span else { return () }
+  let kind = queries.kind(query)
+  let text = query.text()
+  let shown = [Field.new("db.query.text", shortened(text))]
+  end_span(Some(span), kind, Client, shown.concat(fields), has_failed)
 }
 
 /// Runs `body` with a span for each statement, stream, and transaction in it, each a part of the span
@@ -110,20 +126,23 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         Err(error) => [message(error)]
       }
 
-      end(span, query.text(), fields, answer.is_err())
+      end_query(span, query, fields, answer.is_err())
       answer?
     }
 
     Database.open_rows(transaction, query) => {
       let span = begin_span(around(transaction))
       let opened = Database.open_rows(transaction, query)
+
       match opened {
         Ok(rows) => {
-          let open = Open { span, text: query.text(), has_failed: false }
+          let text = if span.is_some() { query.text() } else { "" }
+          let open = Open { span, text, has_failed: false }
           Begun.keep(OfStream(rows.number_of()), open)
         }
-        Err(error) => end(span, query.text(), [message(error)], true)
+        Err(error) => end_query(span, query, [message(error)], true)
       }
+
       opened?
     }
 

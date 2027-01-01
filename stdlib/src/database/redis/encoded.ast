@@ -40,25 +40,33 @@ pub(pkg) fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError] {
   let read = match shape {
     Binary => T.decode(Bytes(bytes))
 
+    AnyText => {
+      let text = String.from_bytes(bytes).ok_or(Unreadable("it is not text in UTF-8"))?
+      T.decode(Text(text))
+    }
+
     _ => {
       let text = String.from_bytes(bytes).ok_or(Unreadable("it is not text in UTF-8"))?
-      match (shape, json.parse(text)) {
-        (AnyText, _) | (_, Err(_)) => T.decode(Text(text))
-        (_, Ok(Number(number))) => match T.decode(Number(number)) {
+      match json.parse(text) {
+        Err(_) => T.decode(Text(text))
+        Ok(Number(number)) => match T.decode(Number(number)) {
           Ok(value) => Ok(value)
           // A text that looks like a number.
           Err(_) => T.decode(Text(text))
         }
-        (_, Ok(value)) => T.decode(value)
+        Ok(value) => T.decode(value)
       }
     }
   }
 
   read.map_err(fn(error) {
     let text = String.from_bytes(bytes).unwrap_or("")
-    let given = match (shape, json.parse(text)) {
-      (AnyText | Binary, _) | (_, Err(_)) => Value.Text(text)
-      (_, Ok(value)) => value
+    let given = match shape {
+      AnyText | Binary => Value.Text(text)
+      _ => match json.parse(text) {
+        Err(_) => Value.Text(text)
+        Ok(value) => value
+      }
     }
     Unreadable(misfit(shape, given, error))
   })?

@@ -13,6 +13,33 @@ pub(pkg) fn shortened(text: String) -> String {
   if words.byte_len() <= 1000 { words } else { "${words.take(1000)}.." }
 }
 
+/// The kind of a statement once enough of its first word was gathered, or `None` if more can
+/// change it.
+pub(pkg) fn decided_kind(text: local String) -> Option[String] {
+  let mut rest = text.trim_start()
+  while rest.starts_with("--") {
+    match rest.split_once("\n") {
+      Some(parts) => { rest = parts.1.trim_start() }
+      None => return None
+    }
+  }
+
+  if rest.is_empty() { return None }
+
+  let first = rest.take(6).to_lower()
+  let kinds = ["select", "insert", "update", "delete"]
+
+  if let Some(kind) = kinds.find(fn(kind) first == kind) {
+    return Some(kind)
+  }
+
+  if rest.char_len() < 6 && kinds.any(fn(kind) kind.starts_with(first)) {
+    return None
+  }
+
+  Some("other")
+}
+
 /// What a statement does, by its first word.
 pub(pkg) fn kind_of(text: String) -> String {
   let mut rest = text.trim_start()

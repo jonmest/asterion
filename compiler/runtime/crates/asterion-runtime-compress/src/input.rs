@@ -19,10 +19,13 @@ impl Input {
         }
     }
 
-    /// Adds `bytes` after the bytes not read yet, and lets go of those that were read.
+    /// Adds `bytes` after the bytes not read yet, and lets go of those that were read once most of
+    /// the buffer is behind the start.
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
-        self.data.drain(..self.start);
-        self.start = 0;
+        if self.start > 0 && self.start.saturating_mul(2) >= self.data.len() {
+            self.data.drain(..self.start);
+            self.start = 0;
+        }
         self.data.extend_from_slice(bytes);
     }
 
@@ -97,5 +100,20 @@ mod tests {
         }
         assert_eq!(input.peek(), [1]);
         assert!(input.data.len() < 20);
+    }
+
+    // [PRG-16]
+    #[test]
+    fn a_feed_does_not_move_the_bytes_that_were_not_read_yet() {
+        let mut input = Input::new();
+        input.feed(&[7; 100]);
+        input.skip(1);
+        input.feed(&[8; 10]);
+        assert_eq!(input.start, 1);
+        assert_eq!(input.data.len(), 110);
+        input.skip(55);
+        input.feed(&[9; 4]);
+        assert_eq!(input.start, 0);
+        assert_eq!(input.peek().len(), 4 + 110 - 56);
     }
 }

@@ -7,7 +7,7 @@ import std/database/error (DatabaseError)
 import std/database/handles (OpenRows, Transaction)
 import std/database/migration (Migration)
 import std/database/query (Query, ToRow, WrittenRow, values_of_rows) as queries
-import std/database/row (FromRow, Row, each)
+import std/database/row (FromRow, Row, each, optional)
 import std/database/value (ColumnValue)
 import std/time (Duration, duration)
 
@@ -89,10 +89,9 @@ pub(pkg) fn query_one[T: FromRow](query: Query) -> T does Database, Fail[Databas
 pub(pkg) fn query_optional[T: FromRow](
   query: Query,
 ) -> Option[T] does Database, Fail[DatabaseError] {
-  match each(Database.run_query(None, query)?) {
-    [] => None
-    [row] => Some(T.from_row(row)?)
-    _ => Fail.raise(ManyRows)
+  match optional(Database.run_query(None, query)?)? {
+    Some(row) => Some(T.from_row(row)?)
+    None => None
   }
 }
 

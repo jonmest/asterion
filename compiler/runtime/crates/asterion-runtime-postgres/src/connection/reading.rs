@@ -41,6 +41,9 @@ pub(super) struct Reading {
     unread: Vec<DataRowBody>,
     /// Which columns come as text, or empty if none does.
     pub(super) texts: Vec<bool>,
+    /// The statement must be parsed again before the values are bound, because learning its types
+    /// replaced the statement without a name.
+    pub(super) reparse: bool,
     /// What the statement says when it ends, such as `INSERT 0 3`.
     pub(super) tag: Option<String>,
     refused: Option<Box<ServerError>>,

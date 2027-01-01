@@ -48,5 +48,6 @@ pub(pkg) fn wrong(cell: local ColumnCell, problem: String) -> Never does Fail[Da
 
 /// Whether a cell is one of SQLite, whose five types stand for those of a program.
 pub(pkg) fn is_loose(cell: local ColumnCell) -> Bool {
-  ["INTEGER", "REAL", "TEXT", "BLOB", "ANY"].contains(cell.column.kind)
+  let kind = cell.column.kind
+  kind == "INTEGER" || kind == "REAL" || kind == "TEXT" || kind == "BLOB" || kind == "ANY"
 }

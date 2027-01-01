@@ -27,30 +27,61 @@ pub(super) fn digits(raw: &[u8]) -> Option<String> {
         _ => return None,
     };
     let places = usize::try_from(places).ok()?;
+    let first = i32::from(first);
     let group = |place: i32| {
-        let position = usize::try_from(i32::from(first) - place).ok();
-        position
+        let position = first - place;
+        usize::try_from(position)
+            .ok()
             .and_then(|position| groups.get(position))
             .copied()
             .unwrap_or(0)
     };
-    let mut whole = String::new();
-    for place in (0..=i32::from(first.max(0))).rev() {
-        write!(whole, "{:04}", group(place)).ok()?;
+    let mut written = String::new();
+    written.push_str(sign);
+    write_whole(&mut written, first, &group)?;
+    if places > 0 {
+        written.push('.');
+        write_after(&mut written, places, &group)?;
     }
-    let whole = whole.trim_start_matches('0');
-    let whole = if whole.is_empty() { "0" } else { whole };
-    if places == 0 {
-        return Some(format!("{sign}{whole}"));
+    Some(written)
+}
+
+/// Writes the digits before the point.
+fn write_whole(written: &mut String, first: i32, group: &impl Fn(i32) -> i16) -> Option<()> {
+    let top = (0..=first.max(0)).rev().find(|&place| group(place) != 0);
+    match top {
+        None => written.push('0'),
+        Some(top) => {
+            write!(written, "{}", group(top)).ok()?;
+            for place in (0..top).rev() {
+                write!(written, "{:04}", group(place)).ok()?;
+            }
+        }
     }
-    let mut after = String::new();
+    Some(())
+}
+
+/// Writes the digits after the point.
+fn write_after(written: &mut String, places: usize, group: &impl Fn(i32) -> i16) -> Option<()> {
+    let mut after = 0;
     let mut place = -1;
-    while after.len() < places {
-        write!(after, "{:04}", group(place)).ok()?;
+    while after < places {
+        let mut digits = [b'0'; 4];
+        let mut number = group(place);
+        for position in (0..4).rev() {
+            if let Some(slot) = digits.get_mut(position) {
+                *slot = b'0' + u8::try_from(number % 10).unwrap_or(0);
+            }
+            number /= 10;
+        }
+        let take = (places - after).min(4);
+        for digit in digits.iter().take(take) {
+            written.push(char::from(*digit));
+        }
+        after += take;
         place -= 1;
     }
-    after.truncate(places);
-    Some(format!("{sign}{whole}.{after}"))
+    Some(())
 }
 
 /// The first two bytes as a number, and the rest.

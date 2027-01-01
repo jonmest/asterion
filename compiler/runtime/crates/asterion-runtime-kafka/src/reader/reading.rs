@@ -111,6 +111,8 @@ struct Reading {
     asker: Sender,
     steps: Arc<Steps>,
     ends: Ends,
+    /// The topic of the consumer, shared with every place that it gives.
+    topic: Arc<str>,
     phase: Phase,
     /// When it asked last for the ends, and for partitions.
     asked: Option<Instant>,
@@ -132,6 +134,7 @@ impl Reader {
             steps: Arc::clone(&steps),
             servers: Arc::clone(&servers),
         };
+        let topic: Arc<str> = wanted.topic.as_str().into();
         let watcher = Watcher {
             topic: wanted.topic,
             notices: Arc::clone(&client.notices),
@@ -145,6 +148,7 @@ impl Reader {
             asker,
             steps,
             ends: Ends::new(&places.starts, &places.ends, now),
+            topic,
             phase: if wanted.is_endless {
                 Phase::CatchesUp
             } else {
@@ -250,7 +254,7 @@ impl Reading {
 
     fn partition(&self, number: i32) -> Partition {
         Partition {
-            topic: self.consumer.context().topic.as_str().into(),
+            topic: Arc::clone(&self.topic),
             number,
         }
     }
