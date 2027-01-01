@@ -1,6 +1,6 @@
 //! The order in which the functions of a program get simpler.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use asterion_abi::Kind;
@@ -8,7 +8,9 @@ use asterion_mir::ends::{self, Panics};
 use asterion_mir::{Function, FunctionId, LocalId, Program, Site, Static, StaticId};
 use asterion_span::{Cores, Finished};
 
-use crate::inline::{self, Bodies, Body, Inliner};
+use crate::fresh;
+use crate::inline::{self, Bodies, Body, Circle, Inliner};
+use crate::loops::held;
 use crate::loops::join::lengths;
 use crate::loops::join::{self, Chains};
 use crate::loops::room;
@@ -30,6 +32,14 @@ const ROUNDS: usize = 4;
 
 /// How often functions are tried in the place of their calls because their loop hands on an array.
 const TRIES: usize = 6;
+
+/// How often it is assumed of a variable which function it holds. A stream has one more in it for each step that it goes
+/// through.
+const ASSUMED: usize = 12;
+
+/// How many statements a function can get for a variable whose function is known. A call of an unknown function is less
+/// code, and its body is there once.
+const LONGER: usize = 1200;
 
 /// Makes a program simpler. It does the same as before, also in the calls that a panic lists.
 #[must_use]
@@ -184,14 +194,21 @@ impl Whole<'_> {
             sites: Added::new(self.sites, position, &sites_of),
             statics: self.statics,
             panics: self.panics,
+            steps: BTreeSet::new(),
+        };
+        let circle = if functions.len() > 1 {
+            Circle::WithOthers
+        } else {
+            Circle::Alone
         };
         for Numbered { id, function } in &mut functions {
             self.simpler_function(function, &mut inliner);
-            if let Some(body) = inline::body_of(function, *id) {
+            if let Some(body) = inline::body_of(function, *id, circle) {
                 inliner.bodies.own.insert(*id, body);
             }
             // The callers got the code before this, because they may know more about its arrays.
             if inliner.has_loops(function) {
+                self.know_held(function, &mut inliner);
                 self.join_loops(function, &mut inliner);
                 room::give(function);
             }
@@ -204,6 +221,12 @@ impl Whole<'_> {
     }
 
     fn simpler_function(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
+        self.get_simpler(function, inliner);
+        finish(function, self.statics);
+    }
+
+    /// Lets the code of others come, and makes simpler what is there then.
+    fn get_simpler(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
         for _ in 0..ROUNDS {
             let has_changed = inliner.inline(function);
             run::until_nothing_changes(function, self.statics, self.blank);
@@ -211,11 +234,42 @@ impl Whole<'_> {
                 break;
             }
         }
-        finish(function, self.statics);
     }
 }
 
 impl Whole<'_> {
+    /// Finds which functions the variables of loops hold, and takes the functions apart.
+    fn know_held(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
+        let mut given_up = BTreeSet::new();
+        let mut has_changed = false;
+        let most = fresh::size(&function.body.0, usize::MAX) + LONGER;
+        for _ in 0..ASSUMED {
+            let can_come = |id| inliner.bodies.get(id).is_some();
+            let Some(assumed) = held::next(function, self.statics, &given_up, can_come) else {
+                break;
+            };
+            let mut trial = function.clone();
+            assumed.assume(&mut trial);
+            inliner.steps.insert(assumed.function);
+            self.get_simpler(&mut trial, inliner);
+            if !assumed.is_proved(&trial, self.statics) || fresh::size(&trial.body.0, most) > most {
+                given_up.insert(assumed.variable);
+                continue;
+            }
+            held::forget_proof(&mut trial.body);
+            run::until_nothing_changes(&mut trial, self.statics, self.blank);
+            while held::replace(&mut trial, self.statics) {
+                self.get_simpler(&mut trial, inliner);
+            }
+            *function = trial;
+            has_changed = true;
+        }
+        inliner.steps.clear();
+        if has_changed {
+            finish(function, self.statics);
+        }
+    }
+
     /// Joins the loops of a function that hand on an array.
     fn join_loops(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
         let mut has_changed = self.inline_handing_on(function, inliner);

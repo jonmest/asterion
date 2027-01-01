@@ -3,9 +3,11 @@
 //! `tests/abstractions/` has a file for each subject, with pairs of functions: `map_clean` as people like to write it,
 //! and `map_by_hand` as a good programmer would write it to be fast. `costs.txt` beside them has a line for each pair.
 //! The clean form may take a twentieth more. One that takes more today is a debt: its line says why, and its numbers may
-//! only go down. One that takes no more and makes more objects says why too, and may not make more than that. Needs the runtime library and `asterion-steps` next to `asterion`: `just runtime`.
+//! only go down. One that takes no more and makes more objects says why too, and may not make more than that. What got
+//! cheaper passes, and `target/tmp/cheaper.txt` says so: `just check` then asks for new numbers. Needs the runtime library
+//! and `asterion-steps` next to `asterion`: `just runtime`.
 //!
-//! `ASTERION_COSTS_WRITE=1` writes the numbers of today.
+//! `ASTERION_COSTS_WRITE=1` writes the numbers of today, as `just costs-write` does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -338,8 +340,7 @@ fn problem(now: Cost, kept: Option<&Kept>) -> Option<&'static str> {
     };
     let reason = kept.reason.as_ref().map(|(too_much, _)| *too_much);
     match (reason, too_much(now)) {
-        (None, None) => None,
-        (Some(_), None) => Some("the clean form is free now: take the reason out of the line"),
+        (_, None) => None,
         (kept_for, too_much) if kept_for != too_much => Some(match too_much {
             Some(TooMuch::Objects) => "the clean form makes more objects than the one by hand",
             _ => "the clean form takes more instructions than the one by hand",
@@ -348,6 +349,13 @@ fn problem(now: Cost, kept: Option<&Kept>) -> Option<&'static str> {
             .then_some("the clean form makes more objects than before"),
         _ => has_grown(now, kept.cost).then_some("the debt has grown"),
     }
+}
+
+/// Whether a pair got cheaper, so that its line should say so.
+fn is_cheaper(now: Cost, kept: &Kept) -> bool {
+    let falls = |now: f64, kept: f64| now < kept * 0.95 - 1.0;
+    let is_free = too_much(now).is_none() && kept.reason.is_some();
+    is_free || falls(now.instructions[0], kept.cost.instructions[0])
 }
 
 fn line_of(title: &str, cost: Cost, reason: Option<&(TooMuch, String)>) -> String {
@@ -406,6 +414,16 @@ fn an_abstraction_costs_what_it_costs_by_hand() {
             );
         }
     }
+    let cheaper = now.iter().filter_map(|(title, cost)| {
+        let kept = kept.get(title).filter(|kept| is_cheaper(*cost, kept))?;
+        let before = line_of(title, kept.cost, kept.reason.as_ref());
+        Some(format!(
+            "now  {}\nkept {before}\n",
+            line_of(title, *cost, None)
+        ))
+    });
+    let report = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cheaper.txt");
+    fs::write(report, cheaper.collect::<String>()).unwrap();
     let gone = kept.keys().filter(|title| !now.contains_key(*title));
     problems.extend(gone.map(|title| format!("{title} has a line and no functions")));
     assert!(
@@ -432,7 +450,10 @@ fn a_debt_may_shrink_and_not_grow() {
     assert!(problem(cost(20.0, 1.0), Some(&free)).is_some());
     assert_eq!(problem(cost(90.0, 1.0), Some(&debt)), None);
     assert!(problem(cost(90.0, 2.0), Some(&debt)).is_some());
-    assert!(problem(cost(21.0, 0.0), Some(&debt)).is_some());
+    // A debt that is paid is good news, and turns nothing red.
+    assert_eq!(problem(cost(21.0, 0.0), Some(&debt)), None);
+    assert!(is_cheaper(cost(21.0, 0.0), &debt) && is_cheaper(cost(90.0, 1.0), &debt));
+    assert!(!is_cheaper(cost(100.0, 1.0), &debt) && !is_cheaper(cost(101.0, 1.0), &debt));
     assert!(problem(cost(21.0, 0.0), None).is_some());
     assert_eq!(problem(cost(10.0, 1.0), Some(&objects)), None);
     assert!(problem(cost(10.0, 2.0), Some(&objects)).is_some());

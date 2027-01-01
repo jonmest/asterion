@@ -56,8 +56,16 @@ impl Walk<'_, '_> {
     fn look_ahead(&mut self, Block(statements): &Block) {
         for statement in statements {
             if let Statement::Let(local, value) = statement {
-                if let Value::Number(number) = value {
-                    self.numbers.insert(*local, *number);
+                let number = if let Value::Number(number) = value {
+                    Some(*number)
+                } else if let Value::Copy(from) = value {
+                    // In a program for a debugger, a position with a name is a copy of the number.
+                    self.numbers.get(from).copied()
+                } else {
+                    None
+                };
+                if let Some(number) = number {
+                    self.numbers.insert(*local, number);
                 }
                 if ends::is_never_shown(value, &self.reporter.program.statics) {
                     self.never_shown.insert(*local);

@@ -5,6 +5,7 @@
 use std::mem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor::{self, Waited, Work};
@@ -16,6 +17,7 @@ use hyper::header::{CONTENT_ENCODING, CONTENT_LENGTH, SET_COOKIE, UPGRADE};
 use hyper::upgrade;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time;
 
 #[cfg(feature = "tls")]
 use super::connections::making;
@@ -37,6 +39,10 @@ use crate::writers::{self, Client};
 /// kept. A longer body closes the connection.
 const DRAINED: usize = 64 * 1024;
 
+/// How long the body of an answer that points elsewhere may take to be read, so that a server
+/// that never ends it cannot keep its connection and the task that reads it.
+const DRAINED_WITHIN: Duration = Duration::from_secs(1);
+
 /// A mark on an answer whose request asked for a body without an encoding. If it has one all the
 /// same, the program gets it as it came, because that is how the server keeps it.
 #[derive(Debug, Clone, Copy)]
@@ -44,7 +50,11 @@ struct AsItCame;
 
 /// Sends a request, follows the answers that point elsewhere if it should, and waits for the head
 /// of the last answer.
-async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, HttpProblem> {
+async fn exchange(
+    mut asked: Asked,
+    about: About,
+    limit: Limit,
+) -> Result<Response<Incoming>, HttpProblem> {
     let is_plain = asked.wants_no_encoding();
     for step in 0..=redirects::MOST {
         let answered = send_once(&mut asked).await;
@@ -58,7 +68,7 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
         }
         match redirects::next(asked, &response)? {
             Some(next) => {
-                drain(response);
+                drain(response, limit);
                 asked = next;
             }
             None => return Ok(response),
@@ -182,12 +192,16 @@ async fn go_on(
 }
 
 /// Reads the body of an answer that points elsewhere to its end on the threads of the reactor, so
-/// that its connection can be kept.
-fn drain(response: Response<Incoming>) {
+/// that its connection can be kept. The body has at most the time of its request, and a short time
+/// of its own so that a body that never ends closes the connection.
+fn drain(response: Response<Incoming>, limit: Limit) {
     let leaving = response.extensions().get::<Leaving>().cloned();
     let body = Limited::new(response.into_body(), DRAINED);
+    let within = limit
+        .length()
+        .map_or(DRAINED_WITHIN, |within| within.min(DRAINED_WITHIN));
     reactor::begin(async move {
-        let is_whole = body.collect().await.is_ok();
+        let is_whole = matches!(time::timeout(within, body.collect()).await, Ok(Ok(_)));
         match leaving {
             Some(leaving) if is_whole => leaving.is_read(),
             Some(leaving) => leaving.leave(),
@@ -257,7 +271,9 @@ pub fn ask(call: u64) -> Pair {
     };
     let of_exchange = about.clone();
     let waited = reactor::wait(Work::Answer, async move {
-        limit.of(Box::pin(exchange(asked, of_exchange))).await
+        limit
+            .of(Box::pin(exchange(asked, of_exchange, limit)))
+            .await
     });
     results::answer(waited, |answered| match answered {
         Ok(response) => stream_of(response, about, limit),
@@ -314,7 +330,7 @@ pub fn begin(call: u64) -> Pair {
     let sending = reactor::begin_for(async move {
         let answered = match parts {
             Some(parts) => go_on(asked, parts).await,
-            None => exchange(asked, of_request).await,
+            None => exchange(asked, of_request, limit).await,
         };
         if let Err(problem) = &answered {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(problem.clone());
@@ -382,4 +398,188 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
     let body = AnswerBody::new(response.into_body(), encodings);
     let opened = streams::of_answer(about, body, of);
     results::ok_object(shapes::incoming(opened, status, &headers))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread::{self, JoinHandle};
+    use std::time::{Duration, Instant};
+
+    use asterion_runtime_io::reactor;
+    use hyper::Method;
+
+    use super::super::limit::Limit;
+    use super::super::redirects::{Asked, Sent};
+    use super::super::target::target;
+    use super::exchange;
+    use crate::problems::About;
+
+    /// How many requests with a stalled answer that points elsewhere are made.
+    const REQUESTS: usize = 32;
+
+    /// Whether each `/start` connection was closed by the client.
+    type Stalled = Arc<Mutex<Vec<Arc<AtomicBool>>>>;
+
+    /// A server that answers `/start` with a redirect whose body never comes, and `/done` with an
+    /// empty answer.
+    struct Server {
+        address: SocketAddr,
+        stop: Arc<AtomicBool>,
+        stalled: Stalled,
+        worker: Option<JoinHandle<()>>,
+    }
+
+    impl Server {
+        fn start() -> Server {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let address = listener.local_addr().unwrap();
+            let stop = Arc::new(AtomicBool::new(false));
+            let stalled = Arc::new(Mutex::new(Vec::new()));
+            let server_stop = Arc::clone(&stop);
+            let server_stalled = Arc::clone(&stalled);
+            let worker = thread::spawn(move || {
+                while !server_stop.load(Ordering::SeqCst) {
+                    accept(&listener, &server_stalled);
+                }
+            });
+            Server {
+                address,
+                stop,
+                stalled,
+                worker: Some(worker),
+            }
+        }
+
+        fn url(&self, path: &str) -> String {
+            format!("http://{}{path}", self.address)
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(worker) = self.worker.take() {
+                drop(worker.join());
+            }
+        }
+    }
+
+    fn accept(listener: &TcpListener, stalled: &Stalled) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let flags = Arc::clone(stalled);
+                thread::spawn(move || serve(stream, &flags));
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(1));
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn serve(mut stream: TcpStream, stalled: &Mutex<Vec<Arc<AtomicBool>>>) {
+        drop(stream.set_read_timeout(Some(Duration::from_secs(10))));
+        let mut head = Vec::new();
+        let mut buffer = [0u8; 1024];
+        while !head.ends_with(b"\r\n\r\n") {
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(count) => head.extend_from_slice(&buffer[..count]),
+            }
+        }
+        let text = String::from_utf8_lossy(&head);
+        let path = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1));
+        if path != Some("/start") {
+            drop(
+                stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                ),
+            );
+            drop(stream.flush());
+            return;
+        }
+        let closed = Arc::new(AtomicBool::new(false));
+        stalled.lock().unwrap().push(Arc::clone(&closed));
+        let answer = b"HTTP/1.1 302 Found\r\nLocation: /done\r\nContent-Length: 1\r\n\r\n";
+        if stream.write_all(answer).is_err() || stream.flush().is_err() {
+            return;
+        }
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) => {
+                    closed.store(true, Ordering::SeqCst);
+                    return;
+                }
+                Ok(_) => {}
+                Err(error)
+                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    return;
+                }
+                Err(_) => {
+                    closed.store(true, Ordering::SeqCst);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn all_closed(stalled: &Mutex<Vec<Arc<AtomicBool>>>, within: Duration) -> bool {
+        let started = Instant::now();
+        loop {
+            {
+                let flags = stalled.lock().unwrap();
+                if flags.len() == REQUESTS && flags.iter().all(|flag| flag.load(Ordering::SeqCst)) {
+                    return true;
+                }
+            }
+            if started.elapsed() >= within {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    // [PRG-16]
+    #[test]
+    fn a_stalled_body_after_a_redirect_does_not_keep_its_connection() {
+        let server = Server::start();
+        let url = server.url("/start");
+        reactor::tokio().block_on(async {
+            for _ in 0..REQUESTS {
+                let target = target(&url).unwrap();
+                let asked = Asked {
+                    url: url.clone(),
+                    target,
+                    method: Method::GET,
+                    headers: Vec::new(),
+                    body: Sent::Whole(None),
+                    follows: true,
+                    elsewhere: None,
+                    proxy: None,
+                    is_sent: Arc::new(AtomicBool::new(false)),
+                };
+                let about = About {
+                    url: asked.url.clone(),
+                    repeatable: true,
+                };
+                let limit = Limit::Whole(Duration::from_secs(30), Instant::now());
+                let response = exchange(asked, about, limit).await.unwrap();
+                assert_eq!(response.status().as_u16(), 200);
+                drop(response);
+            }
+        });
+        assert!(
+            all_closed(&server.stalled, Duration::from_secs(5)),
+            "the connections of the stalled redirect bodies stayed open"
+        );
+    }
 }

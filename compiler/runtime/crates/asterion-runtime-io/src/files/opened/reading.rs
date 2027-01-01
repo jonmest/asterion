@@ -14,7 +14,7 @@ use asterion_runtime_values::{bytes, text};
 use super::file::{AtOnce, OpenFile, at_once, wait_for, with_file};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::machine::filling;
-use crate::reactor;
+use crate::reactor::{self, Turn, Work};
 use crate::results;
 
 /// The most that one read of the system takes.
@@ -215,6 +215,11 @@ pub fn read(file: u64, count: u64) -> Pair {
         if let Some(bytes) = given {
             return made(results::ok_object(bytes));
         }
+        match reactor::turn(Work::File) {
+            Turn::Here => {}
+            Turn::Back => continue,
+            Turn::Stopped(stop) => return stop,
+        }
         match wait_for(file, move |file| file.fill(count, Patience::Waits)) {
             Ok(Filled::End) => return made(results::ok_object(bytes::array(&[]))),
             Ok(Filled::Some | Filled::WouldWait) => {}
@@ -241,6 +246,11 @@ pub fn read_line(file: u64) -> Pair {
         if let Some(line) = line {
             return made(problems::answer(line, results::ok_object));
         }
+        match reactor::turn(Work::File) {
+            Turn::Here => {}
+            Turn::Back => continue,
+            Turn::Stopped(stop) => return stop,
+        }
         match wait_for(file, |file| file.fill_line(Patience::Waits)) {
             Ok(ended) => filled = ended,
             Err(answer) => return answer,
@@ -256,12 +266,19 @@ pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let mut bytes = Vec::new();
-    let is_read = at_once(file, |file| {
-        file.check_read().ok()?;
-        file.read_now(&mut bytes, count, position).then_some(())
-    });
-    if is_read.is_some() {
-        return made(results::ok_object(bytes::array(&bytes)));
+    loop {
+        let is_read = at_once(file, |file| {
+            file.check_read().ok()?;
+            file.read_now(&mut bytes, count, position).then_some(())
+        });
+        if is_read.is_some() {
+            return made(results::ok_object(bytes::array(&bytes)));
+        }
+        match reactor::turn(Work::File) {
+            Turn::Here => break,
+            Turn::Back => {}
+            Turn::Stopped(stop) => return stop,
+        }
     }
     let work = move |file: &mut OpenFile| {
         file.check_read()?;

@@ -1,7 +1,6 @@
 //! Connections of HTTP/2 of a server: at most so many requests at once, and closed when none was
 //! open for a while, which hyper does only for HTTP/1.1.
 
-use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -77,7 +76,8 @@ pub(crate) async fn serve_http2<S>(
         .initial_stream_window_size(AHEAD)
         .initial_connection_window_size(AHEAD_TOGETHER)
         .serve_connection(Io(Patient::new(stream, None, Unread::default())), service);
-    let mut connection = pin!(connection);
+    // In a place of its own, as that of HTTP/1.1.
+    let mut connection = Box::pin(connection);
     let asked = finishing
         .end()
         .asked_on(|| seat.is_unused().then(|| seat.idle()));
