@@ -4,7 +4,7 @@ use asterion_abi::{Kind, SHAPE};
 
 use crate::{memory, objects};
 
-use super::{Own, SECRET, length, own_elements, shape, whole_of};
+use super::{Own, PART, SECRET, WHOLE, length, own_elements, shape};
 
 /// Makes an array of numbers a secret and gives back a reference to it: the array itself if only
 /// the caller can reach it, or else a copy.
@@ -27,7 +27,12 @@ pub fn hidden(array: u64) -> u64 {
 #[must_use]
 #[inline]
 pub fn is_secret(array: u64) -> bool {
-    shape(whole_of(array)) & SECRET != 0
+    let word = shape(array);
+    if word & PART == 0 {
+        word & SECRET != 0
+    } else {
+        shape(memory::read(array, WHOLE)) & SECRET != 0
+    }
 }
 
 /// Overwrites the elements of an array that is freed, if it is a secret.

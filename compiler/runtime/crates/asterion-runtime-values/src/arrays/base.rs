@@ -464,7 +464,22 @@ pub(super) fn retain_range(array: u64, from: u64, to: u64) {
 
 /// Copies `count` elements of `source` to `to` at `to_position`, for wide arrays.
 fn copy_words(source: u64, from: u64, count: u64, to: &mut Own, to_position: u64) {
+    if count == 0 {
+        return;
+    }
     let source_width = usize::try_from(objects::width(source)).unwrap_or(1);
+    if source_width == 2 {
+        let source_place = objects::elements(source).wrapping_add(from.wrapping_mul(16));
+        if count == 1 {
+            let pair = [memory::read(source_place, 0), memory::read(source_place, 8)];
+            to.set_words(to_position, &pair);
+            return;
+        }
+        let target_place = objects::elements(to.array()).wrapping_add(to_position.wrapping_mul(16));
+        let bytes = usize::try_from(count).unwrap_or(0).saturating_mul(16);
+        memory::copy(target_place, 0, memory::bytes(source_place, 0, bytes));
+        return;
+    }
     let all = wide_words(source);
     for offset in 0..count {
         let position = from.saturating_add(offset);
@@ -474,12 +489,8 @@ fn copy_words(source: u64, from: u64, count: u64, to: &mut Own, to_position: u64
         let end = start.saturating_add(source_width);
         let slice = all.get(start..end).unwrap_or_default();
         let target = to_position.saturating_add(offset);
-        if source_width == 2 {
-            to.set_words(target, slice);
-        } else {
-            let first = slice.first().copied().unwrap_or(0);
-            to.set_words(target, &[first, 0]);
-        }
+        let first = slice.first().copied().unwrap_or(0);
+        to.set_words(target, &[first, 0]);
     }
 }
 
@@ -552,18 +563,14 @@ pub fn with_owned_wide(array: u64, position: u64, first: u64, second: u64) -> u6
 
 /// The pair of words of one element of an array whose elements may be narrow or wide.
 fn pair_at(array: u64, position: u64) -> [u64; 2] {
-    let width = usize::try_from(objects::width(array)).unwrap_or(1);
-    let start = usize::try_from(position)
-        .unwrap_or(usize::MAX)
-        .saturating_mul(width);
-    let all = wide_words(array);
-    let first = all.get(start).copied().unwrap_or(0);
-    let second = if width == 2 {
-        all.get(start.saturating_add(1)).copied().unwrap_or(0)
+    let width = objects::width(array);
+    let place = objects::elements(array).wrapping_add(position.wrapping_mul(width * 8));
+    let first = memory::read(place, 0);
+    if width == 2 {
+        [first, memory::read(place, 8)]
     } else {
-        0
-    };
-    [first, second]
+        [first, 0]
+    }
 }
 
 /// The elements of two arrays of two-word numbers, one after the other. Takes the first array over.

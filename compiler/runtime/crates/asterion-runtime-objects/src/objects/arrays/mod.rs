@@ -59,19 +59,15 @@ impl Own {
     /// A new array of `length` elements, which the caller fills in. Panics if they are too many (TYP-60).
     #[must_use]
     pub fn new(length: u64, kind: Kind) -> Own {
-        whole(length, array_bytes(length), kind.code())
+        whole(length, length, array_bytes(length), kind.code())
     }
 
     /// A new array with room for more elements than the `length` that it has now.
     #[must_use]
     pub fn with_room(room: u64, length: u64, kind: Kind) -> Own {
-        let mut own = whole(
-            room,
-            array_bytes(room.saturating_add(1)),
-            kind.code() | GROWN,
-        );
+        let shape = kind.code() | GROWN;
+        let own = whole(room, length, array_bytes(room.saturating_add(1)), shape);
         memory::write(place(own.array, room), 0, 0);
-        own.set_length(length);
         own
     }
 
@@ -195,12 +191,15 @@ impl Own {
                 memory::write(array, SHAPE, shape & !0xff | kind.code());
                 header::set_kind(array, kind);
             }
+            if self.whole == self.array {
+                break;
+            }
         }
     }
 }
 
 /// A new object with elements of its own.
-fn whole(room: u64, bytes: u64, shape: u64) -> Own {
+fn whole(room: u64, length: u64, bytes: u64, shape: u64) -> Own {
     if room > MOST_ELEMENTS {
         upward::panic("the array is too large");
     }
@@ -212,7 +211,7 @@ fn whole(room: u64, bytes: u64, shape: u64) -> Own {
     };
     header::write_plain_header(array, kind, 1);
     memory::write(array, SHAPE, shape | room << 32);
-    memory::write(array, LENGTH, room);
+    memory::write(array, LENGTH, length);
     memory::write(array, ELEMENTS, own_elements(array));
     Own {
         array,
@@ -263,7 +262,10 @@ pub(crate) fn array_bytes(length: u64) -> u64 {
 
 /// The size of a new array of `length` elements of `words` words each.
 pub(crate) fn array_bytes_words(length: u64, words: u64) -> u64 {
-    array_bytes(length).saturating_add(length.saturating_mul(words.saturating_sub(1) * 8))
+    let stride = words.saturating_mul(8).max(8);
+    length
+        .saturating_mul(stride)
+        .saturating_add(u64::from(OWN_ELEMENTS.unsigned_abs()))
 }
 
 /// How many words each element of an array takes.
@@ -303,7 +305,8 @@ impl Own {
         if words == 1 {
             return Self::new(length, kind);
         }
-        whole(length, array_bytes_words(length, words), kind.code() | WIDE)
+        let shape = kind.code() | WIDE;
+        whole(length, length, array_bytes_words(length, words), shape)
     }
 
     /// A new wide array with room for more elements than the `length` it has now.
@@ -312,13 +315,14 @@ impl Own {
         if words == 1 {
             return Self::with_room(room, length, kind);
         }
-        let mut own = whole(
+        let shape = kind.code() | GROWN | WIDE;
+        let own = whole(
             room,
+            length,
             array_bytes_words(room.saturating_add(1), words),
-            kind.code() | GROWN | WIDE,
+            shape,
         );
         memory::write(place_wide(own.array, room), 0, 0);
-        own.set_length(length);
         own
     }
 
@@ -333,6 +337,11 @@ impl Own {
     #[inline]
     pub fn set_words(&mut self, position: u64, words: &[u64]) {
         let place = place_wide(self.array, position);
+        if let [first, second] = words {
+            memory::write(place, 0, *first);
+            memory::write(place, 8, *second);
+            return;
+        }
         for (index, word) in words.iter().enumerate() {
             if let Ok(offset) = i32::try_from(index.saturating_mul(8)) {
                 memory::write(place, offset, *word);
