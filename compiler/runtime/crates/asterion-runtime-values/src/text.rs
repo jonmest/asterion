@@ -6,6 +6,7 @@ mod chars;
 mod coded;
 mod held;
 mod json;
+mod lossy;
 mod make;
 mod numbers;
 mod pad;
@@ -26,6 +27,7 @@ pub use coded::{
 };
 pub use held::HeldText;
 pub use json::{append_json_escaped, escape_json, json_escaped, json_text};
+pub use lossy::from_bytes_lossy;
 pub use make::{none, some_object};
 pub use numbers::{
     append_f64, append_i64, append_u64, char_is_letter, is_decimal_number, is_whole_number,

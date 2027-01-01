@@ -7,7 +7,7 @@ use asterion_runtime_io::{reactor, results};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_values::bytes;
+use asterion_runtime_values::{arrays, bytes};
 use hyper::upgrade::OnUpgrade;
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
@@ -148,9 +148,15 @@ fn with_status(status: u64, body: Outgoing) -> Option<Response<Outgoing>> {
 
 /// The response of hyper for a `Response`, if its status and headers can be sent.
 fn whole_response(response: u64) -> Option<Response<Outgoing>> {
-    let status = objects::field(response, 0);
-    let body = bytes::to_vec(objects::field(response, 2));
-    response_of(status, objects::field(response, 1), Outgoing::whole(body))
+    let mut made = with_status(objects::field(response, 0), Outgoing::Whole(None))?;
+    shapes::into_map_of(objects::field(response, 1), made.headers_mut())?;
+    if super::arrived::status_has_body(made.status()) {
+        let body = objects::field(response, 2);
+        if arrays::length(body) != 0 {
+            *made.body_mut() = Outgoing::whole(bytes::to_vec(body));
+        }
+    }
+    Some(made)
 }
 
 /// The same for a request that goes on to wait for an answer.
@@ -205,10 +211,11 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
     if finishing::is_endless(status, headers) {
         finishing::begins(objects::field(arrival, 0), &waiting.gone);
     }
-    let (body, writer) = writers::for_server(&waiting.peer.from, &waiting.gone);
-    let Some(made) = response_of(status, headers, body) else {
+    let Some(mut made) = response_of(status, headers, Outgoing::Whole(None)) else {
         return unsent(&asked, waiting);
     };
+    let (body, writer) = writers::for_server(&waiting.peer.from, &waiting.gone);
+    *made.body_mut() = body;
     waiting.send(made);
     Pair {
         value: results::ok_object(writers::keep(writer)),

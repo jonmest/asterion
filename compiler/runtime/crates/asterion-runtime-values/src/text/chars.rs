@@ -97,14 +97,16 @@ pub fn text_bytes(text: u64) -> u64 {
 #[must_use]
 pub fn from_bytes_array(array: u64) -> u64 {
     let words = arrays::words(array);
-    let mut bytes = Vec::with_capacity(words.len());
-    for &word in words {
-        bytes.push(u8::try_from(word).unwrap_or(0));
+    let text = base::with_bytes(words.len(), |out| {
+        for (place, word) in out.iter_mut().zip(words) {
+            *place = u8::try_from(*word).unwrap_or(0);
+        }
+    });
+    if str::from_utf8(base::bytes(text)).is_err() {
+        asterion_runtime_objects::objects::release(text);
+        return make::none();
     }
-    match str::from_utf8(&bytes) {
-        Ok(text) => make::some_object(base::new(text)),
-        Err(_) => make::none(),
-    }
+    make::some_object(text)
 }
 
 #[cfg(test)]
@@ -178,6 +180,14 @@ mod tests {
         let none = from_bytes_array(invalid);
         assert_eq!(tag(none), 1);
         for object in [invalid, none] {
+            objects::release(object);
+        }
+        let words = arrays::new(&[65, 300], Kind::Numbers);
+        let made = from_bytes_array(words);
+        assert_eq!(tag(made), 0);
+        let field = memory::read(made, objects::field_offset(0));
+        assert_eq!(base::bytes(field), b"A\0");
+        for object in [words, made] {
             objects::release(object);
         }
     }

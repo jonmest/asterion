@@ -53,7 +53,7 @@ pub fn to_percent(text: u64, signs: u64) -> u64 {
 pub fn from_percent(text: u64, plus: u64) -> u64 {
     let plus = u8::try_from(plus).unwrap_or(b'+');
     match codes::percent_decoded(base::bytes(text), plus) {
-        Some(bytes) => base::new(&String::from_utf8_lossy(&bytes)),
+        Some(bytes) => crate::text::from_bytes_lossy(&bytes),
         None => base::shared(text),
     }
 }
