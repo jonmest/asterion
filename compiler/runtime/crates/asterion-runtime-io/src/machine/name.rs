@@ -2,6 +2,7 @@
 //! (PRG-130).
 
 use std::path::Path;
+use std::sync::OnceLock;
 use std::{env, fs};
 
 /// The name of every program in the folder that `asterion build` makes, which says nothing.
@@ -11,14 +12,23 @@ const BUILT_IN: &str = "dist";
 /// The name of the program: that of its file, such as `billing`.
 #[must_use]
 pub fn of_program() -> String {
-    named(&env::current_exe().unwrap_or_default())
+    static PROGRAM: OnceLock<String> = OnceLock::new();
+    PROGRAM
+        .get_or_init(|| named(&env::current_exe().unwrap_or_default()))
+        .clone()
 }
 
 /// The name of the program and that of the machine, such as `billing@billing-7f9c`.
 #[must_use]
 pub fn of_program_and_machine() -> String {
-    let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
-    format!("{}@{}", of_program(), host.trim())
+    static MACHINE: OnceLock<String> = OnceLock::new();
+    let host = MACHINE.get_or_init(|| {
+        fs::read_to_string("/proc/sys/kernel/hostname")
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    });
+    format!("{}@{host}", of_program())
 }
 
 /// The name for the program at `path`.
@@ -37,7 +47,7 @@ fn named(path: &Path) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::named;
+    use super::{named, of_program, of_program_and_machine};
 
     // [PRG-128] [PRG-130]
     #[test]
@@ -51,5 +61,13 @@ mod tests {
         ] {
             assert_eq!(named(Path::new(path)), name, "{path}");
         }
+    }
+
+    // [PRG-130]
+    #[test]
+    fn the_program_and_machine_names_stay_the_same() {
+        assert_eq!(of_program(), of_program());
+        assert_eq!(of_program_and_machine(), of_program_and_machine());
+        assert!(of_program_and_machine().starts_with(&format!("{}@", of_program())));
     }
 }

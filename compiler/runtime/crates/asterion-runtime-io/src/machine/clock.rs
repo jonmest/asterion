@@ -1,7 +1,7 @@
 //! The clock of the system, in microseconds since the start of 1970 in UTC (PRG-14), one that never
 //! goes back, and the time zone that the system is set to (PRG-135).
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
@@ -104,16 +104,24 @@ enum ZoneName {
 /// `Clock.zone()` as a `Result[Zone, TimeError]`. A `Zone` is its name.
 #[must_use]
 pub fn zone() -> u64 {
-    let local_time = fs::canonicalize(LOCAL_TIME).ok();
-    let said = Said {
-        variable: env::var_os("TZ").map(|name| name.to_string_lossy().into_owned()),
-        local_time: local_time.map(|path| path.to_string_lossy().into_owned()),
-        name: fs::read_to_string("/etc/timezone").ok(),
-    };
-    match zone_of(&said) {
-        ZoneName::Known(name) => values::fields(0, &[text::new(&name)], 0b1),
-        ZoneName::Unknown(name) => values::fields(1, &[not_read(&name)], 0b1),
+    match zone_name() {
+        ZoneName::Known(name) => values::fields(0, &[text::new(name)], 0b1),
+        ZoneName::Unknown(name) => values::fields(1, &[not_read(name)], 0b1),
     }
+}
+
+/// The zone that the machine has, read once because nothing in a program changes it.
+fn zone_name() -> &'static ZoneName {
+    static ZONE: OnceLock<ZoneName> = OnceLock::new();
+    ZONE.get_or_init(|| {
+        let local_time = fs::canonicalize(LOCAL_TIME).ok();
+        let said = Said {
+            variable: env::var_os("TZ").map(|name| name.to_string_lossy().into_owned()),
+            local_time: local_time.map(|path| path.to_string_lossy().into_owned()),
+            name: fs::read_to_string("/etc/timezone").ok(),
+        };
+        zone_of(&said)
+    })
 }
 
 /// A `TimeError` with the text, what was asked for as `Zone.parse` says it, and the problem `NotRead`.
@@ -161,7 +169,7 @@ fn zone_of(said: &Said) -> ZoneName {
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{Said, ZoneName, elapsed, micros, zone_of};
+    use super::{Said, ZoneName, elapsed, micros, zone_name, zone_of};
 
     // [PRG-14]
     #[test]
@@ -215,5 +223,11 @@ mod tests {
         assert_eq!(zone_of(&empty), known("UTC"));
         let copied = zone("", "/etc/localtime", "");
         assert_eq!(copied, unknown("/etc/localtime"));
+    }
+
+    // [PRG-135]
+    #[test]
+    fn the_zone_of_the_machine_is_read_once() {
+        assert!(std::ptr::eq(zone_name(), zone_name()));
     }
 }
