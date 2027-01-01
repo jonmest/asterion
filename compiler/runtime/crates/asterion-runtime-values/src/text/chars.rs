@@ -275,9 +275,7 @@ mod tests {
         }
         let words = arrays::new(&[65, 300], Kind::Numbers);
         let made = from_bytes_array(words);
-        assert_eq!(tag(made), 0);
-        let field = memory::read(made, objects::field_offset(0));
-        assert_eq!(base::bytes(field), b"A\0");
+        assert_eq!(base::bytes(made), b"A\0");
         for object in [words, made] {
             objects::release(object);
         }
