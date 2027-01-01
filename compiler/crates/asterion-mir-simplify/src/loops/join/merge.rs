@@ -1,6 +1,6 @@
 //! Puts the code of the loop that reads an array to where the other loop adds an element.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::mem;
 use std::slice;
 
@@ -27,7 +27,7 @@ pub(super) struct Round {
 pub(super) fn round(
     reading: Statement,
     reader: &Reader,
-    item: LocalId,
+    items: &[LocalId],
     into: &mut Into<'_>,
 ) -> Option<Round> {
     let Statement::Loop(label, Block(body)) = reading else {
@@ -52,7 +52,7 @@ pub(super) fn round(
             !matches!(statement, Statement::Let(local, _) if reader.counting.contains(local))
         });
     }
-    give_item(&mut code, &reader.items, item);
+    give_item(&mut code, &reader.items, items)?;
     let next = into.label();
     let goes_on = leave_instead(&mut code, label, next);
     if goes_on {
@@ -66,18 +66,23 @@ pub(super) fn round(
     })
 }
 
-/// Gives the locals that got an element of the array the new element.
-fn give_item(statements: &mut [Statement], items: &BTreeSet<LocalId>, item: LocalId) {
+/// Gives the locals that got a word of an element of the array that word of the new element.
+fn give_item(
+    statements: &mut [Statement],
+    items: &BTreeMap<LocalId, usize>,
+    added: &[LocalId],
+) -> Option<()> {
     for statement in statements {
         if let Statement::Let(local, value) = statement
-            && items.contains(local)
+            && let Some(word) = items.get(local)
         {
-            *value = Value::Copy(item);
+            *value = Value::Copy(*added.get(*word)?);
         }
         for Block(inner) in change::inner_blocks(statement) {
-            give_item(inner, items, item);
+            give_item(inner, items, added)?;
         }
     }
+    Some(())
 }
 
 /// Lets each `continue` of a loop leave a block instead. Gives back whether there was one.

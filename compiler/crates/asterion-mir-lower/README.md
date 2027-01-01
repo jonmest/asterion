@@ -49,19 +49,28 @@ trait calls that one.
 A record with one field whose value takes one word (a number, a text, an array, another object, or
 another such record) is flat: its value is that one word, so it needs no object in locals, in
 arrays, in other records, or as a map key. Its order description has the tag `ORDER_OF_FLAT` and
-compares and hashes the word as the field itself.
+compares and hashes the word as the field itself. A library record named `Held` stays an object,
+because the runtime library makes it as a native object of its own and accounts for its references.
+A record that an intrinsic operation manages as an object in place, such as a cell, and a value that
+a cell keeps, stay objects: the runtime library retains and releases what a cell holds as an
+object. A record that implements a trait with effects
+stays an object too, because the trait's evidence passes its self type with one class to all
+implementations. A record of two scalar fields that implements any trait stays an object, because
+the evidence closure of the trait takes one word for its self type.
 
-A record with no type parameters and exactly two scalar fields, or a tuple of two scalars, is
-also flat: its value is two words, in locals, in arguments and results of functions, in arrays of
+A record with no type parameters and exactly two scalar fields, or a tuple of two scalars (also
+through opaque wrappers around numbers), is also flat: its value is two words, in locals, in
+arguments and results of functions, in arrays of
 elements that take two words each, and inline inside other records and variants. Its order
 description has the tag `ORDER_OF_FLAT2`, whose first field is the start of the hash and whose
 other two fields are the orders of the two scalar parts. A wide array has the `WIDE` bit in its
-shape and every access uses the element width. A place that cannot hold a two-word value, such as
-an indirect call or a trait function through evidence, turns that flat type off for the whole
-program and lowers it again as an object (`Problem::DisabledFlat`). A tuple of a generic
-declaration whose type parameter takes a scalar shape is also lowered as an object, because the
-generic code sees that parameter as a word about types and not as two words. A debugger keeps the
-objects, because it reads each value as one word.
+shape and every access uses the element width. The loops that fill a wide array and read it join as
+those of a narrow array. A place that cannot hold a two-word value, such as an indirect call or a
+trait function through evidence, turns that flat type off for the whole program and lowers it again
+as an object (`Problem::DisabledFlat`). A tuple of a generic declaration whose type parameter takes
+a scalar shape is also lowered as an object, because the generic code sees that parameter as a word
+about types and not as two words. A debugger keeps the objects, because it reads each value as one
+word.
 
 A `for` over a range written with two ends counts directly with its number: without the upper
 end the round tests the number before the body, and with the upper end the round tests whether

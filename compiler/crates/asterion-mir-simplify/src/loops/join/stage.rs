@@ -10,7 +10,7 @@
 //! loop '2 { .. item = element same[at] .. }        `reading`
 //! ```
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
 
 use asterion_abi::RuntimeFunction;
@@ -37,10 +37,10 @@ pub(super) struct Stage {
 }
 
 /// The one place where a loop adds an element.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Added {
-    /// The new element.
-    pub(super) item: LocalId,
+    /// The words of the new element.
+    pub(super) items: Vec<LocalId>,
     /// Whether the round ends right after it.
     pub(super) is_last: bool,
     /// How many loops are around it.
@@ -51,8 +51,8 @@ pub(super) struct Added {
 #[derive(Debug)]
 pub(super) struct Reader {
     pub(super) counted: Counted,
-    /// The locals that get an element.
-    pub(super) items: BTreeSet<LocalId>,
+    /// The locals that get a word of an element, and which word of it they get.
+    pub(super) items: BTreeMap<LocalId, usize>,
     /// The locals that only say which element is next. Empty if somebody needs the position for something else.
     pub(super) counting: BTreeSet<LocalId>,
 }
@@ -121,9 +121,9 @@ pub(super) fn added(statements: &[Statement], array: LocalId) -> Option<Added> {
     let mut found = None;
     let last = statements.len().saturating_sub(1);
     for (at, statement) in statements.iter().enumerate() {
-        let here = if let Some(item) = pushed(statements.get(at..at + 2), array) {
+        let here = if let Some(items) = pushed(statements.get(at..at + 2), array) {
             Some(Added {
-                item,
+                items,
                 is_last: at + 1 == last,
                 loops: 0,
             })
@@ -158,18 +158,75 @@ fn inside(statement: &Statement, array: LocalId) -> Option<Added> {
 }
 
 /// The element that two statements add to an array.
-pub(super) fn pushed(pair: Option<&[Statement]>, array: LocalId) -> Option<LocalId> {
+pub(super) fn pushed(pair: Option<&[Statement]>, array: LocalId) -> Option<Vec<LocalId>> {
     let [
-        Statement::Let(longer, Value::Runtime(RuntimeFunction::ArrayPushOwned, arguments)),
+        Statement::Let(longer, Value::Runtime(function, arguments)),
         Statement::Set(set, from),
     ] = pair?
     else {
         return None;
     };
-    let [old, item, _] = arguments.as_slice() else {
+    if *set != array || from != longer {
         return None;
-    };
-    (*old == array && *set == array && from == longer && *item != array).then_some(*item)
+    }
+    if matches!(function, RuntimeFunction::ArrayPushOwned) {
+        let [old, item, _] = arguments.as_slice() else {
+            return None;
+        };
+        return (*old == array && *item != array).then(|| vec![*item]);
+    }
+    if matches!(function, RuntimeFunction::ArrayPushOwnedWide) {
+        let [old, first, second] = arguments.as_slice() else {
+            return None;
+        };
+        return (*old == array && *first != array && *second != array)
+            .then(|| vec![*first, *second]);
+    }
+    None
+}
+
+/// What a loop that reads an array remembers while its body is walked.
+struct ReadState<'sets> {
+    same: &'sets BTreeSet<LocalId>,
+    at: LocalId,
+    goes_on: usize,
+    positions: &'sets BTreeSet<LocalId>,
+    items: BTreeMap<LocalId, usize>,
+}
+
+impl ReadState<'_> {
+    /// How many times the statement reads the array at the current position, and the word of the
+    /// element that it gives its local, if it reads one.
+    fn read(&mut self, statement: &Statement, place: usize) -> Option<usize> {
+        let Statement::Let(local, value) = statement else {
+            return Some(0);
+        };
+        let (position, word) = if let Value::Element(from, position) = value
+            && self.same.contains(from)
+        {
+            (*position, 0)
+        } else if let Value::ElementWide {
+            array: from,
+            position,
+            words,
+            word,
+        } = value
+            && self.same.contains(from)
+        {
+            if *words != 2 {
+                return None;
+            }
+            (*position, usize::from(*word))
+        } else {
+            return Some(0);
+        };
+        let is_direct = position == self.at;
+        if !self.positions.contains(&position) || is_direct && place >= self.goes_on {
+            return None;
+        }
+        self.items.insert(*local, word);
+        Some(usize::from(is_direct))
+    }
 }
 
 /// How often some code names a local.
@@ -221,27 +278,22 @@ impl Reading<'_> {
                 None
             }
         }));
-        let mut items = BTreeSet::new();
+        let mut read = ReadState {
+            same,
+            at,
+            goes_on: counted.goes_on,
+            positions: &positions,
+            items: BTreeMap::new(),
+        };
         let mut read_directly = 0;
-        let mut left: Vec<(bool, &Statement)> = (0..)
-            .zip(body)
-            .map(|(place, statement)| (place < counted.goes_on, statement))
-            .collect();
-        while let Some((is_before, statement)) = left.pop() {
-            if let Statement::Let(local, Value::Element(from, position)) = statement
-                && same.contains(from)
-            {
-                let is_direct = *position == at;
-                if !positions.contains(position) || is_direct && !is_before {
-                    return None;
-                }
-                read_directly += usize::from(is_direct);
-                items.insert(*local);
-            }
+        let mut left: Vec<(usize, &Statement)> = (0..).zip(body).collect();
+        while let Some((place, statement)) = left.pop() {
+            read_directly += read.read(statement, place)?;
             for Block(inner) in blocks::inner_blocks(statement) {
-                left.extend(inner.iter().map(|statement| (is_before, statement)));
+                left.extend(inner.iter().map(|statement| (place, statement)));
             }
         }
+        let items = read.items;
         // The first value, the test, and the two statements that count name the variable four times.
         let copies = positions.len() - 1;
         let known = 4 + copies + read_directly;

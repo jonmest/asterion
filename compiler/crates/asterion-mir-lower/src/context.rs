@@ -27,7 +27,7 @@ pub(crate) struct Context<'core> {
     /// The program in Core.
     pub(crate) core: &'core CoreProgram,
     /// The files of the standard library.
-    standard: &'core UnorderedSet<FileId>,
+    pub(crate) standard: &'core UnorderedSet<FileId>,
     /// The MIR function of each Core function.
     functions: UnorderedMap<ItemId, FunctionId>,
     /// The copies of generic functions for known shapes of their type parameters.
@@ -93,6 +93,8 @@ pub(crate) struct Context<'core> {
     pub(crate) naming: Option<Naming>,
     /// The flat two-word types that are lowered as objects, because a place cannot hold them.
     pub(crate) disabled_flats: UnorderedSet<FlatKey>,
+    /// Records that stay objects because the runtime library, a trait, or a cell needs one word.
+    pub(crate) boxed_records: UnorderedSet<ItemId>,
 }
 
 impl<'core> Context<'core> {
@@ -145,6 +147,7 @@ impl<'core> Context<'core> {
             panics: panics(core),
             naming: None,
             disabled_flats,
+            boxed_records: UnorderedSet::default(),
         };
         for function in &core.functions {
             let id = context.reserve()?;
@@ -152,6 +155,7 @@ impl<'core> Context<'core> {
             context.code.insert(function.id, function);
         }
         context.index_declarations();
+        context.boxed_records = context.collect_boxed_records()?;
         for (position, value) in core.values.iter().enumerate() {
             let global = GlobalId(u32::try_from(position).map_err(|_| too_large())?);
             context.globals.insert(*value, global);

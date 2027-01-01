@@ -22,6 +22,7 @@ effects/EFF_07_rows_that_fit_in_one_way.ast
 effects/EFF_08_effects_of_parameters.ast
 effects/EFF_08_rows_reach_the_handlers.ast
 effects/EFF_08_handlers_of_named_effects.ast
+effects/EFF_08_flat_records_in_traits.ast
 effects/EFF_09_types_only_in_effects.ast
 effects/EFF_10_inferred_rows.ast
 effects/EFF_11_handle.ast
@@ -380,6 +381,7 @@ types/TYP_03_characters.ast
 types/TYP_04_special_types.ast
 types/TYP_07_flat_records.ast
 types/TYP_07_flat_two_words.ast
+types/TYP_07_flat_identity.ast
 types/TYP_07_record_updates.ast
 types/TYP_09_tuples.ast
 types/TYP_10_sum_types.ast

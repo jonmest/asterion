@@ -112,9 +112,13 @@ impl Joiner<'_> {
             asks: region.asks.clone(),
         };
         next.arrays.insert(stage.array);
-        let item = stage.added.item;
-        let is_same = |local: &LocalId| self.class(*local) == self.class(item);
-        if !stage.reader.items.iter().all(is_same) {
+        let added = &stage.added.items;
+        let is_same = |(local, word): (&LocalId, &usize)| {
+            added
+                .get(*word)
+                .is_some_and(|item| self.class(*local) == self.class(*item))
+        };
+        if added.is_empty() || !stage.reader.items.iter().all(is_same) {
             return None;
         }
         let counting = self.limited(region, stage)?;
@@ -123,7 +127,7 @@ impl Joiner<'_> {
         if next.runs_again && next.marks.contains(&Mark::FailsAloud) {
             return None;
         }
-        let mut round = merge::round(reading.clone(), &stage.reader, item, &mut self.into)?;
+        let mut round = merge::round(reading.clone(), &stage.reader, added, &mut self.into)?;
         if marks.needs.contains(&Need::FinishFirst) {
             if !stage.added.is_last {
                 return None;

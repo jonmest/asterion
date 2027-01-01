@@ -53,19 +53,22 @@ impl<'function> Fixed<'function> {
     }
 }
 
-/// How many statements make an empty array for a variable: `empty = array []` and `array = copy empty`.
+/// How many statements make an empty array for a variable: `empty = array []` (of one word or two)
+/// and `array = copy empty`.
 pub(crate) const START: usize = 2;
 
 /// The variable that the statements at a position of a block give an empty array.
 pub(crate) fn empty_array(statements: &[Statement], start: usize) -> Option<LocalId> {
     let [
-        Statement::Let(empty, Value::Array(elements)),
+        Statement::Let(empty, value),
         Statement::Let(array, Value::Copy(first)),
     ] = statements.get(start..start + START)?
     else {
         return None;
     };
-    (elements.is_empty() && first == empty).then_some(*array)
+    let is_empty = matches!(value, Value::Array(elements) if elements.is_empty())
+        || matches!(value, Value::ArrayWide { elements, .. } if elements.is_empty());
+    (is_empty && first == empty).then_some(*array)
 }
 
 /// How often a loop runs.

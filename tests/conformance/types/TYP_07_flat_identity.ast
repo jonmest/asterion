@@ -1,0 +1,46 @@
+//! Records that runtime operations keep as objects stay objects when they have one field.
+//!
+//! A cell is one object that every holder shares, and a writer and a codec stream keep
+//! their state in one. Its value cannot be the field itself, even when the field is one word.
+
+import std/core/stream (Stream, Writer)
+import std/encoding (DecodeError)
+import std/encoding/csv
+import std/encoding/json
+
+test "a writer keeps its cell around the parts" {
+  let bytes = Writer.in_memory(fn(out) out.write_text("hello"))
+  assert(bytes == "hello".to_bytes())
+}
+
+test "a writer keeps its cell around a list" {
+  let bytes = Writer.in_memory(fn(out) {
+    out.write_text("one")
+    out.write_text("two")
+  })
+  assert(bytes == "onetwo".to_bytes())
+}
+
+test "a codec reads into its cell" {
+  let number: Result[i32, String] = match json.decode("7") {
+    Ok(value) => Ok(value)
+    Err(error) => Err("${error}")
+  }
+  assert(number == Ok(7))
+
+  let values: Result[Array[i32], String] = match json.decode("[1, 2]") {
+    Ok(value) => Ok(value)
+    Err(error) => Err("${error}")
+  }
+  assert(values == Ok([1, 2]))
+}
+
+test "a codec stream reads into its cell" {
+  let numbers: Stream[i32, Fail[DecodeError]] =
+    json.decode_stream(Stream.from_items(["[1, 2]".to_bytes()]), in_list: true)
+  assert(numbers.to_array()?.unwrap_or([]) == [1, 2])
+
+  let rows: Stream[(i32, i32), Fail[DecodeError]] =
+    csv.decode_stream(Stream.from_items(["1,2\n3,4\n".to_bytes()]), header: false)
+  assert(rows.to_array()?.unwrap_or([]) == [(1, 2), (3, 4)])
+}

@@ -19,7 +19,11 @@ use crate::loops::join::{merge, stage};
 /// Changes a function, and says whether it did.
 pub(crate) fn count(function: &mut Function) -> bool {
     let mut given = blocks::values_given(&function.body).into_iter();
-    if !given.any(|(_, value)| matches!(value, Value::Array(elements) if elements.is_empty())) {
+    let is_empty = |value: &Value| {
+        matches!(value, Value::Array(elements) if elements.is_empty())
+            || matches!(value, Value::ArrayWide { elements, .. } if elements.is_empty())
+    };
+    if !given.any(|(_, value)| is_empty(value)) {
         return false;
     }
     let Block(mut code) = function.body.clone();
@@ -80,7 +84,11 @@ impl Counter<'_> {
         let Rounds::UpTo { end, .. } = counted::counted(statement, self.fixed)?.rounds else {
             return None;
         };
-        let is_number = self.class(added.item) == Some(Class::Number);
+        let is_number = !added.items.is_empty()
+            && added
+                .items
+                .iter()
+                .all(|item| self.class(*item) == Some(Class::Number));
         let fits = matches!(self.fixed.value(end), Some(Value::Length(_))) && added.loops == 1;
         let after = code.get(filling + 1..)?;
         let mut same = vec![array];

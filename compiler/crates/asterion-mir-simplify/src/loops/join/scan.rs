@@ -210,7 +210,13 @@ fn ends(value: &Value) -> Ends {
 
 /// Whether a value is an array with one element more. Arrays never change for who has the old one.
 fn is_push(value: &Value) -> bool {
-    matches!(value, Value::Runtime(RuntimeFunction::ArrayPushOwned, _))
+    matches!(
+        value,
+        Value::Runtime(
+            RuntimeFunction::ArrayPushOwned | RuntimeFunction::ArrayPushOwnedWide,
+            _
+        )
+    )
 }
 
 /// Whether each way through a block ends in a panic.

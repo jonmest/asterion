@@ -178,7 +178,9 @@ impl Context<'_> {
         {
             self.disable_generic_tuples(*id, arguments)?;
         }
-        if self.naming.is_none() {
+        if self.naming.is_none()
+            && !matches!(ty, Ty::Named { id, .. } if self.boxed_records.contains(id))
+        {
             if let Some(layout) = self.single_field_inside(ty, scope, around)? {
                 return Ok(layout);
             }
@@ -209,6 +211,9 @@ impl Context<'_> {
         let Ty::Named { id, arguments, .. } = ty else {
             return Ok(None);
         };
+        if self.flat_is_disabled(&FlatKey::Named(*id)) {
+            return Ok(None);
+        }
         let declaration = self.declaration(*id)?;
         let Definition::Record(fields) = &declaration.definition else {
             return Ok(None);
@@ -225,7 +230,9 @@ impl Context<'_> {
 
     /// Whether a value of a type is flat now.
     pub(crate) fn is_flat(&self, ty: &Ty, scope: &TypeScope) -> Lowered<bool> {
-        if self.naming.is_some() {
+        if self.naming.is_some()
+            || matches!(ty, Ty::Named { id, .. } if self.boxed_records.contains(id))
+        {
             return Ok(false);
         }
         if self
