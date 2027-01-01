@@ -22286,27 +22286,37 @@ fn field(#0 value: Value, #1 how: Written) match #0 {
   Bytes{_0: #5 bytes: Array[u8]} => encode(#5)
   (List{_0: _} | Object{_0: _}) => panic(join("a field of CSV has to be one text, and not ", kind(#0)))
 }
-fn in_quotes(#0 text: String, #1 how: Written) {
-  let #2 has_mark: Bool = match match match match contains(#0, #1.separator) {
-    true => true
-    false => contains(#0, "\"")
-  } {
-    true => true
-    false => contains(#0, "\n")
-  } {
-    true => true
-    false => contains(#0, "\r")
-  } {
-    true => true
-    false => starts_with(#0, "\u{feff}")
-  }
-  match #2 {
-    true => join("\"", replace(#0, "\"", "\"\""), "\"")
-    false => #0
-  }
+fn in_quotes(#0 text: String, #1 how: Written) match ?(#0, #1) {
+  true => join("\"", replace(#0, "\"", "\"\""), "\"")
+  false => #0
 }
-fn formula_starts() Array[String].of("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
-fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](formula_starts, fn(#1 start: String) starts_with(#0, #1)) {
+fn begins_formula(#0 text: String) {
+  let #1 first: u32 = unit(new(#0), 0usize)
+  match match match match match match match u32.equal(#1, 61u32) {
+    true => true
+    false => u32.equal(#1, 43u32)
+  } {
+    true => true
+    false => u32.equal(#1, 45u32)
+  } {
+    true => true
+    false => u32.equal(#1, 64u32)
+  } {
+    true => true
+    false => u32.equal(#1, 9u32)
+  } {
+    true => true
+    false => u32.equal(#1, 13u32)
+  } {
+    true => true
+    false => u32.equal(#1, 10u32)
+  } {
+    true => return true
+    false => ()
+  }
+  impl Iter for Array[T].any[String, ()](Array[String].of("＝", "＋", "－", "＠"), fn(#2 start: String) starts_with(#0, #2))
+}
+fn is_formula(#0 text: String) match begins_formula(#0) {
   true => is_none[Number](written(#0))
   false => false
 }
@@ -22982,27 +22992,27 @@ fn field_start(#0 text: Source, #1 from: usize, #2 marks: Marks, #3 number: usiz
   #4
 }
 fn encode[T: Encode](#0 records: Array[T], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
-  marks(#1)
-  let #4 shape: Shape = shape[T] by {#0.Shaped}()
-  check_type(#4)
-  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  match direct_names(#4) {
-    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => {
-      let #8 writer: CsvWriter = new_writer(#6, #5, #7)
+  let #4 mark: Marks = marks(#1)
+  let #5 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#5)
+  let #6 how: Written = Written { separator: join(Char.text(#1)), separator_code: #4.separator, marks: #4.of_field, guard_formulas: #3 }
+  match direct_names(#5) {
+    Some{_0: (#7 names: Array[String], #8 by_name: Bool)} => {
+      let #9 writer: CsvWriter = new_writer(#7, #6, #8)
       match #2 {
-        true => append_out(#8, header_row(#6, #5))
+        true => append_out(#9, header_row(#7, #6))
         false => ()
       }
       {
-        let #9 items: Array[T] = #0
-        let mut #10 state: usize = impl Iter for Array[T].start[T](#9)
-        loop0 match impl Iter for Array[T].next[T](#9, #10) {
-          Some{_0: (#12 record: T, #11 next: usize)} => {
-            #10 = #11
+        let #10 items: Array[T] = #0
+        let mut #11 state: usize = impl Iter for Array[T].start[T](#10)
+        loop0 match impl Iter for Array[T].next[T](#10, #11) {
+          Some{_0: (#13 record: T, #12 next: usize)} => {
+            #11 = #12
             {
-              write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#12, #8)
-              match failed(#8) {
-                true => return encode_slow[T] by {#0}(#0, #5, #2)
+              write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#13, #9)
+              match failed(#9) {
+                true => return encode_slow[T] by {#0}(#0, #6, #2)
                 false => ()
               }
             }
@@ -23010,9 +23020,9 @@ fn encode[T: Encode](#0 records: Array[T], #1 separator: Char, #2 header: Bool, 
           _ => break loop0
         }
       }
-      finish(#8)
+      finish(#9)
     }
-    None{} => encode_slow[T] by {#0}(#0, #5, #2)
+    None{} => encode_slow[T] by {#0}(#0, #6, #2)
   }
 }
 fn encode_slow[T: Encode](#0 records: Array[T], #1 how: Written, #2 header: Bool) {
@@ -23045,13 +23055,13 @@ fn encode_slow[T: Encode](#0 records: Array[T], #1 how: Written, #2 header: Bool
   join(array_share(#6), "")
 }
 fn encode_stream[T: Encode, E](#0 records: Stream[T, E], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
-  marks(#1)
-  let #4 shape: Shape = shape[T] by {#0.Shaped}()
-  check_type(#4)
-  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  match direct_names(#4) {
-    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => encode_stream_direct[T, E] by {#0}(#0, #6, #7, #2, #5)
-    None{} => encode_stream_slow[T, E] by {#0}(#0, #2, #5)
+  let #4 mark: Marks = marks(#1)
+  let #5 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#5)
+  let #6 how: Written = Written { separator: join(Char.text(#1)), separator_code: #4.separator, marks: #4.of_field, guard_formulas: #3 }
+  match direct_names(#5) {
+    Some{_0: (#7 names: Array[String], #8 by_name: Bool)} => encode_stream_direct[T, E] by {#0}(#0, #7, #8, #2, #6)
+    None{} => encode_stream_slow[T, E] by {#0}(#0, #2, #6)
   }
 }
 fn encode_stream_slow[T: Encode, E](#0 records: Stream[T, E], #1 header: Bool, #2 how: Written) from_source[T, Waiting, Array[u8], E](#0, Waiting { names: Option[Array[String]].None { }, line: Option[String].None { }, is_last: false }, fn(#3 waiting: Waiting) does E match #3 {
@@ -68693,7 +68703,6 @@ let silent
 let most_tries
 let most_aside
 let two_nulls
-let formula_starts
 let no_state
 let no_texts
 let no_columns
