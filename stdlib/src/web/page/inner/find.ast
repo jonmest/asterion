@@ -360,3 +360,53 @@ pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
     None => [sent(spot)].filter_map(fn(event) event)
   }
 }
+
+/// The `on_event` handler for `event_name` on the element whose `id` or tag name is `target`.
+pub(pkg) fn custom_event(
+  nodes: Array[Html],
+  target: String,
+  event_name: String,
+  detail: String,
+) -> Event {
+  match custom_events(nodes, target, event_name) {
+    [run] => run(detail)
+    [] => panic("no element `${target}` hears the event `${event_name}`")
+    _ => panic("several elements `${target}` hear the event `${event_name}`")
+  }
+}
+
+fn custom_events(
+  nodes: Array[Html],
+  target: String,
+  event_name: String,
+) -> Array[fn(String) -> Event] {
+  let mut found: Array[fn(String) -> Event] = []
+  for node in nodes {
+    match node {
+      Text(_) => ()
+
+      Element { name, attributes, children, .. } => {
+        let id = attributes.find_map(fn(attr) {
+          match attr {
+            Property { name: attr_name, value } if attr_name == "id" => Some(value)
+            _ => None
+          }
+        })
+
+        if id == Some(target) || name == target {
+          for attr in attributes {
+            if let OnEvent { name: heard_name, run } = attr {
+              if heard_name == event_name {
+                found = found.push(run)
+              }
+            }
+          }
+        }
+
+        found = found.concat(custom_events(children, target, event_name))
+      }
+    }
+  }
+
+  found
+}

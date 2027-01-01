@@ -13,6 +13,8 @@ import std/web/page (
   each,
   field,
   go,
+  is_online,
+  is_visible,
   keyed,
   li,
   link,
@@ -238,5 +240,40 @@ test "a page goes on in two ways, and neither knows the other" {
     assert(first.shows("xx.") && last.shows(".xx"))
     assert(first.click("Box 2").shows("xxx") && last.click("Box 1").shows("..x"))
     assert(page.click("Box 1").shows("...") && page.shows(".x."))
+  }
+}
+
+test "is_online reflects browser connectivity in both View and Action" {
+  let view = fn() {
+    let log = state("ready")
+    p { text(if is_online() { "online" } else { "offline" }) }
+    p { text("log: ${log.get()}") }
+    button("Save") { log.set(if is_online() { "sent" } else { "queued" }) }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(page.shows("online"))
+    let offline = page.set_online(false)
+    assert(offline.shows("offline") && offline.click("Save").shows("log: queued"))
+    let back = offline.set_online(true)
+    assert(back.shows("online") && back.click("Save").shows("log: sent"))
+  }
+}
+
+test "is_visible reflects tab visibility in both View and Action" {
+  let view = fn() {
+    let seen = state("none")
+    p { text(if is_visible() { "shown" } else { "hidden" }) }
+    p { text("seen: ${seen.get()}") }
+    button("Check") { seen.set(if is_visible() { "shown" } else { "hidden" }) }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(page.shows("shown"))
+    let hidden = page.set_visible(false)
+    assert(hidden.shows("hidden") && hidden.click("Check").shows("seen: hidden"))
+    assert(hidden.set_visible(true).shows("shown"))
   }
 }

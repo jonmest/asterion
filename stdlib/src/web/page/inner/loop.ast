@@ -10,6 +10,7 @@ import std/net/http/sending (exchange, failed, usual_ways)
 import std/net/remote/calling
 import std/system/random (Random)
 import std/time (Duration)
+import std/web/page/inner/draw (Appears)
 import std/web/page/inner/effects (Event)
 import std/web/page/inner/flow (Flow, Now, Story)
 import std/web/page/inner/session (Session)
@@ -33,6 +34,7 @@ type What =
 type Loop = {
   shared: Shared,
   running: Array[(What, Task[Unit])],
+  disappears: Array[Appears],
 
   /// How often each stream broke since it was heard last, and which ones wait to be heard again.
   breaks: Map[String, i32],
@@ -45,7 +47,13 @@ pub(pkg) fn run(start: Session) -> Unit does Runs, Async {
     let shared = shared.new(start)
     let mut loop = after_draw(
       scope,
-      Loop { shared, running: [], breaks: Map.new(), waiting: [] },
+      Loop {
+        shared,
+        running: [],
+        disappears: [],
+        breaks: Map.new(),
+        waiting: [],
+      },
       start,
     )
 
@@ -84,6 +92,8 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
     Go(address) => keep(loop.shared, session.went(now, address))
     Back { address, entry } => keep(loop.shared, session.returned(now, address, entry))
     Kept { name, content } => keep(loop.shared, session.kept(now, name, content))
+    Online(is_online) => keep(loop.shared, session.online_changed(now, is_online))
+    Visible(is_visible) => keep(loop.shared, session.visibility_changed(now, is_visible))
 
     Streamed { stream, heard } => {
       keep(loop.shared, session.heard(now, stream, fn(_) heard))
@@ -187,7 +197,13 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
     }
   }
 
-  heard_again(scope, { ..loop, running }, now)
+  for gone in loop.disappears {
+    if !now.drawn.disappears.any(fn(part) part.place == gone.place) {
+      let _ = scope.spawn(fn() told(loop.shared, flow.of_code(gone.run)))
+    }
+  }
+
+  heard_again(scope, { ..loop, running, disappears: now.drawn.disappears }, now)
 }
 
 /// Sets a time for each stream that broke, when it is heard again.

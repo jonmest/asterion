@@ -24,6 +24,12 @@ pub(pkg) type Drawn = {
   /// Code that runs once its part is there.
   appears: Array[Appears],
 
+  /// Code that runs once when its part goes away.
+  disappears: Array[Appears],
+
+  /// Whether the page warns before closing or reloading the tab.
+  warn_before_leave: Bool,
+
   /// The places of the states and loads.
   places: Set[String],
 
@@ -118,6 +124,8 @@ fn is_same(one: Attribute, other: Attribute) -> Bool {
   match (one, other) {
     (Property { name, .. }, Property { name: second, .. }) => name == second
     (OnKey { key, .. }, OnKey { key: second, .. }) => key == second
+    (OnEvent { name, .. }, OnEvent { name: second, .. }) => name == second
+    (KeepInside, KeepInside) => true
     (OnClick(_), OnClick(_)) | (OnInput(_), OnInput(_)) | (OnCheck(_), OnCheck(_)) | (
       OnFiles(_),
       OnFiles(_),
@@ -130,6 +138,7 @@ fn named(attribute: Attribute) -> String {
   match attribute {
     Property { name, .. } => "the attribute `${name}`"
     OnKey { key, .. } => "`on_key(\"${key}\")`"
+    OnEvent { name, .. } => "`on_event(\"${name}\")`"
     OnClick(_) => "`on_click`"
     OnInput(_) => "`on_input`"
     OnCheck(_) => "`on_check`"
@@ -181,6 +190,8 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
   let mut title: Option[String] = None
   let mut loads: Array[Question] = []
   let mut appears: Array[Appears] = []
+  let mut disappears: Array[Appears] = []
+  let mut warn_before_leave = false
   let mut first: Map[String, Array[String]] = Map.new()
 
   let is_missing = handle {
@@ -312,6 +323,8 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       match wanted_of(wish) {
         Asks(question) => loads = loads.push(question)
         Appear { place, run } => appears = appears.push(Appears { place, run })
+        Disappear { place, run } => disappears = disappears.push(Appears { place, run })
+        WarnLeave => warn_before_leave = true
         Title(content) => title = Some(content)
 
         Named { place, first: texts } => {
@@ -356,6 +369,8 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     is_missing,
     loads,
     appears,
+    disappears,
+    warn_before_leave,
     places,
     named: first,
     failed,

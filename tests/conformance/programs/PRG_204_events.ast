@@ -17,13 +17,17 @@ import std/web/page (
   element,
   field,
   focus,
+  foreign_element,
   h2,
   input,
   li,
   notice,
   on_appear,
+  on_change,
   on_check,
   on_click,
+  on_disappear,
+  on_event,
   on_input,
   on_key,
   on_leave,
@@ -35,6 +39,7 @@ import std/web/page (
   state,
   text,
   ul,
+  warn_before_leave,
 )
 import std/web/page/visit (Visit)
 
@@ -357,4 +362,61 @@ fn named[E](name: String, body: fn() -> Unit does (Me, E)) -> Unit does E {
 
 fn greeting() -> Unit does View, Me {
   h2 { text("Hello ${Me.name()}") }
+}
+
+test "foreign_element renders attributes and receives named events via on_event" {
+  let view = fn() {
+    let content = state("initial")
+    let saves = state(0)
+    p { text("content: ${content.get()}") }
+    p { text("saves: ${saves.get()}") }
+    foreign_element("prose-editor", id: "editor") {
+      attribute("data-text", content.get())
+      on_event("change", fn(detail) content.set(detail))
+      on_event("save", fn(_) saves.update(fn(n) n + 1))
+    }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(page.html().contains("<prose-editor id=\"editor\" data-text=\"initial\">"))
+    let edited = page.send_event("editor", "change", detail: "revised line")
+    assert(
+      edited.shows("content: revised line") && edited.html().contains("data-text=\"revised line\""),
+    )
+    assert(edited.send_event("prose-editor", "save").shows("saves: 1"))
+  }
+}
+
+test "on_change debounces updates, on_disappear runs on removal, and warn_before_leave toggles" {
+  let view = fn() {
+    let draft = state("a")
+    let saved = state("")
+    let open = state(true)
+    let log = state("")
+    warn_before_leave(draft.get() != saved.get())
+    button("Edit") { draft.set("ab") }
+    button("Close") { open.set(false) }
+
+    if open.get() {
+      on_change(draft.get(), fn(value) {
+        Async.sleep(Duration.millis(200))
+        saved.set(value)
+      })
+      on_disappear { log.set("cleaned") }
+    }
+
+    p { text("saved: ${saved.get()} | log: ${log.get()}") }
+  }
+
+  visit.without_calls {
+    let page = opened(view)
+    assert(page.is_warning_before_leave())
+    let edited = page.wait(Duration.millis(100)).click("Edit")
+    assert(edited.wait(Duration.millis(100)).shows("saved:  |"))
+    let flushed = edited.wait(Duration.millis(200))
+    assert(flushed.shows("saved: ab |") && !flushed.is_warning_before_leave())
+    let closed = flushed.click("Close").wait(Duration.millis(1))
+    assert(closed.shows("log: cleaned"))
+  }
 }

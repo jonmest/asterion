@@ -4700,6 +4700,39 @@ const $ = (() => {
     attributes: [...node.attributes].map(({ name, value }) => ({ tag: "Property", name, value })),
   });
 
+  // Syncs custom `OnEvent` listeners on `node` without adding duplicate DOM listeners.
+  const syncCustomEvents = (node, attributes) => {
+    const wanted = new Map();
+    for (const attr of attributes) {
+      if (attr.tag === "OnEvent") wanted.set(attr.name, attr.run);
+    }
+    const active = node.asterionCustomEvents;
+    if (active === undefined && wanted.size === 0) return;
+    const map = active ?? (node.asterionCustomEvents = new Map());
+    for (const [name, entry] of map) {
+      if (!wanted.has(name)) {
+        node.removeEventListener(name, entry.listener);
+        map.delete(name);
+      }
+    }
+    for (const [name, run] of wanted) {
+      const existing = map.get(name);
+      if (existing !== undefined) {
+        existing.run = run;
+      } else {
+        const entry = {
+          run,
+          listener: (event) => {
+            const detail = event.detail === undefined || event.detail === null ? "" : String(event.detail);
+            post(entry.run(detail));
+          },
+        };
+        node.addEventListener(name, entry.listener);
+        map.set(name, entry);
+      }
+    }
+  };
+
   // Makes `node` show `html`. `adopting` is true for a node that the server wrote.
   const show = (node, html, adopting) => {
     const old = node.asterionHtml;
@@ -4710,7 +4743,10 @@ const $ = (() => {
     }
     const wasUsed = adopting && isField(node) && isUsed(node);
     setAttributes(node, old?.attributes ?? (adopting ? readNode(node).attributes : []), html.attributes);
-    showChildren(node, html.children, adopting);
+    syncCustomEvents(node, html.attributes);
+    if (attributeOf(node, "KeepInside") === undefined) {
+      showChildren(node, html.children, adopting);
+    }
     if (isField(node)) setShown(node, html, wasUsed);
   };
 
@@ -4869,6 +4905,7 @@ const $ = (() => {
   let ownTitle = "";
   // The field or button that is to get the focus once the page shows it.
   let wantedFocus = null;
+  let warnBeforeLeave = false;
 
   // What has the focus, or had it last, and the elements around it, the innermost first. A button that puts a
   // field in its place is gone when the field is there.
@@ -4881,7 +4918,8 @@ const $ = (() => {
   // A title as `document.title` gives it.
   const collapsed = (title) => title.replace(/[\t\n\f\r ]+/g, " ").replace(/^ | $/g, "");
 
-  const showScreen = ({ nodes, title, orders }) => {
+  const showScreen = ({ nodes, title, orders, warn_before_leave }) => {
+    warnBeforeLeave = Boolean(warn_before_leave);
     if (isFirst) {
       if (container() === null) {
         panic("index.html has no element with the id `app` before the script of the page, which draws it there");
@@ -5214,6 +5252,15 @@ const $ = (() => {
       if (key === null) keptNames.clear();
       else keptNames.add(key);
     });
+    globalThis.addEventListener("online", () => post({ tag: "Online", _0: true }));
+    globalThis.addEventListener("offline", () => post({ tag: "Online", _0: false }));
+    document.addEventListener("visibilitychange", () =>
+      post({ tag: "Visible", _0: document.visibilityState === "visible" }));
+    globalThis.addEventListener("beforeunload", (event) => {
+      if (!warnBeforeLeave) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
   };
 
   // The text of an element as the page says it, also where the browser shows a translation.
@@ -5357,6 +5404,8 @@ const $ = (() => {
     Browser: {
       address: startHistory,
       stored: readStored,
+      is_online: () => globalThis.navigator?.onLine ?? true,
+      is_visible: () => (globalThis.document?.visibilityState ?? "visible") === "visible",
       show: showScreen,
       next: nextHappenings,
       post,

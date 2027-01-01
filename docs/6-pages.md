@@ -215,6 +215,16 @@ fn element[E](
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E
 
+/// An element whose attributes the page updates, while leaving what is inside it untouched for
+/// scripts outside the page, such as a custom element, a text editor, or a canvas. Use `attribute`
+/// to pass values in and `on_event` to hear events back.
+fn foreign_element[E](
+  name: String,
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
 /// Gives the element that is open an attribute, such as `attribute("lang", "en")`, or `attribute("hidden",
 /// "")` for one without a value. An address that is code, such as `javascript:alert(1)` in
 /// `href`, becomes `about:invalid`. An attribute whose value is code, such as `onclick`, is a panic:
@@ -243,6 +253,10 @@ fn on_key(key: String, at: String = caller, run: Run) -> Unit does View
 /// The code that runs when the focus goes from the inside of the element that is open to something
 /// outside, as when a person goes on to another field.
 fn on_leave(at: String = caller, run: Run) -> Unit does View
+
+/// The code that runs when a script outside the page dispatches a `CustomEvent` with `name` on the
+/// element that is open, giving its `detail` as text to `run`.
+fn on_event(name: String, at: String = caller, run: Handler[String]) -> Unit does View
 ```
 
 ### What people press, type into, and choose from
@@ -463,6 +477,14 @@ fn query[T: Codec](name: String, first: T) -> State[T] does View
 /// first page of a service has its first value. A browser may keep nothing, as when a person forbids
 /// it; the state is then as one of `state`. Panics if the page has the name with another first value as well.
 fn stored[T: Codec](name: String, first: T) -> State[T] does View
+
+/// Whether the browser has a network connection now, read in a draw and in the code of an event
+/// alike. A service that writes the first page assumes `true`.
+fn is_online() -> Bool does Reading
+
+/// Whether the tab of the page is visible now, read in a draw and in the code of an event alike.
+/// A service that writes the first page assumes `true`.
+fn is_visible() -> Bool does Reading
 
 /// Draws `body` for each of `items`, with states of its own for each. `key` says which item it is,
 /// such as the id of a note, so that a row keeps its states, its focus, and what people typed when
@@ -725,6 +747,18 @@ fn start(run: Run) -> Unit does Action
 ///
 /// A service that writes the first page does not run it.
 fn on_appear(at: String = caller, run: Run) -> Unit does View
+
+/// Runs `run(value)` when the part appears and each time `value` changes, stopping the earlier
+/// run first. Useful for debounced saving, reacting to `is_online()` or `is_visible()`, or
+/// loading details when a selection changes.
+fn on_change[T: Encode](value: T, at: String = caller, run: Handler[T]) -> Unit does View
+
+/// Runs `run` once when a part that was drawn goes away.
+fn on_disappear(at: String = caller, run: Run) -> Unit does View
+
+/// Asks the browser to warn a person who tries to close or reload the tab while `when` is true,
+/// such as while there are unsaved changes.
+fn warn_before_leave(when: Bool) -> Unit does View
 ```
 
 ### The pages of an app
@@ -798,6 +832,12 @@ pub effect Reading {
 
   /// Whether the page hears the stream with this key.
   fn hears(stream: String) -> Updates
+
+  /// Whether the browser has a network connection now.
+  fn is_online() -> Bool
+
+  /// Whether the tab of the page is visible now.
+  fn is_visible() -> Bool
 }
 
 /// Code that runs when people use the page and gets a value, as the `on_added` of a form.
@@ -1075,6 +1115,12 @@ pub effect Browser {
   /// The texts that the browser keeps for this server, by name.
   fn stored() -> Array[(String, String)]
 
+  /// Whether the browser has a network connection now.
+  fn is_online() -> Bool
+
+  /// Whether the tab of the page is visible now.
+  fn is_visible() -> Bool
+
   /// Makes the element with the id `app` show a page. The first time, it takes over what a service
   /// wrote.
   fn show(screen: Screen) -> Unit
@@ -1265,11 +1311,27 @@ fn html(page: Visit) -> String
 /// The path and the query of the address, or the address for which the browser left the app.
 fn address(page: Visit) -> String
 
+/// The page after the browser went offline (`false`) or came back online (`true`).
+fn set_online(page: Visit, is_online: Bool) -> Visit does Http
+
+/// The page after the tab was hidden (`false`) or shown again (`true`).
+fn set_visible(page: Visit, is_visible: Bool) -> Visit does Http
+
+/// Whether the page asks the browser to warn before closing or reloading the tab.
+fn is_warning_before_leave(page: Visit) -> Bool
+
+/// Sends a named event with `detail` to the element whose `id` or tag name is `target`.
+fn send_event(
+  page: Visit,
+  target: String,
+  name: String,
+  detail: String = "",
+) -> Visit does Http
+
 /// The title that the page gave the window, or an empty text.
 fn title(page: Visit) -> String
 
-/// Whether the page says that there is no page at this address, which a service answers with status
-/// 404.
+/// Whether the page says that there is no page at this address, which a service answers with status 404.
 fn is_missing(page: Visit) -> Bool
 
 /// The label of the field, the button, or the link that has the focus.

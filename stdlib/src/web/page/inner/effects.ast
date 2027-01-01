@@ -89,6 +89,12 @@ pub(pkg) effect Reading {
 
   /// Whether the page hears the stream with this key.
   fn hears(stream: String) -> Updates
+
+  /// Whether the browser has a network connection now.
+  fn is_online() -> Bool
+
+  /// Whether the tab of the page is visible now.
+  fn is_visible() -> Bool
 }
 
 /// For a handler of `Action`: what only the code of an event can do.
@@ -219,6 +225,12 @@ pub(pkg) type Attribute =
   /// The place of the state that this field shows.
   | FieldOf(String)
 
+  /// Leaves the children of the element untouched for scripts outside the page.
+  | KeepInside
+
+  /// Gives the event for a named browser event dispatched on the element, with its detail as text.
+  | OnEvent { name: String, run: fn(String) -> Event }
+
 /// A file that a person chose, which the browser keeps under `number`.
 pub(pkg) type ChosenFile = { number: i32, name: String, media_type: String, size: u64 }
 
@@ -238,6 +250,12 @@ pub(pkg) type Event =
 
   /// The browser keeps another text under this name, or none, as another tab changed it.
   | Kept { name: String, content: Option[String] }
+
+  /// The browser went offline (`false`) or came back online (`true`).
+  | Online(Bool)
+
+  /// The tab of the page was hidden (`false`) or shown again (`true`).
+  | Visible(Bool)
 
   /// Listens to the stream with this key again, after a pause.
   | ListenAgain(String)
@@ -259,6 +277,12 @@ pub(pkg) type Wanted =
 
   /// Code that runs once the part is there.
   | Appear { place: String, run: fn() -> Unit does Action }
+
+  /// Code that runs once when a part that was drawn goes away.
+  | Disappear { place: String, run: fn() -> Unit does Action }
+
+  /// Asks the browser to warn before closing or reloading the tab.
+  | WarnLeave
 
   /// A state that is kept outside of the page, with the texts of its first value.
   | Named { place: String, first: Array[String] }

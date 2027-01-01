@@ -31,6 +31,21 @@ pub(pkg) fn element[E](
   drawn(tree.element_name(name), class, id, body)
 }
 
+/// An element whose attributes the page updates, while leaving what is inside it untouched for
+/// scripts outside the page, such as a custom element, a text editor, or a canvas. Use `attribute`
+/// to pass values in and `on_event` to hear events back.
+pub(pkg) fn foreign_element[E](
+  name: String,
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  drawn(tree.element_name(name), class, id, fn() {
+    add(KeepInside)
+    body()
+  })
+}
+
 fn drawn[E](
   name: String,
   class: String,
@@ -341,4 +356,13 @@ pub(pkg) fn on_key(key: String, at: String = caller, run: Run) -> Unit does View
 /// outside, as when a person goes on to another field.
 pub(pkg) fn on_leave(at: String = caller, run: Run) -> Unit does View {
   add(OnLeave(Act { key: at, overlap: Beside, run }))
+}
+
+/// The code that runs when a script outside the page dispatches a `CustomEvent` with `name` on the
+/// element that is open, giving its `detail` as text to `run`.
+pub(pkg) fn on_event(name: String, at: String = caller, run: Handler[String]) -> Unit does View {
+  if name.is_empty() {
+    panic("an event needs a name")
+  }
+  add(OnEvent { name, run: heard(at, run) })
 }

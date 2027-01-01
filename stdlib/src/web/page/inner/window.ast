@@ -17,6 +17,12 @@ pub(pkg) effect Browser {
   /// The texts that the browser keeps for this server, by name.
   fn stored() -> Array[(String, String)]
 
+  /// Whether the browser has a network connection now.
+  fn is_online() -> Bool
+
+  /// Whether the tab of the page is visible now.
+  fn is_visible() -> Bool
+
   /// Makes the element with the id `app` show a page. The first time, it takes over what a service
   /// wrote.
   fn show(screen: Screen) -> Unit
@@ -46,12 +52,17 @@ pub(pkg) opaque type Screen = Shown
 /// Something that happened on the page.
 pub(pkg) opaque type Happening = Event
 
-type Shown = { nodes: Array[Html], title: Option[String], orders: Array[Order] }
+type Shown = {
+  nodes: Array[Html],
+  title: Option[String],
+  orders: Array[Order],
+  warn_before_leave: Bool,
+}
 
 /// What the last draw of `session` gave for the window.
 pub(pkg) fn screen(session: Session) -> Screen {
-  let { nodes, title, .. } = session.drawn
-  Screen(Shown { nodes, title, orders: session.orders })
+  let { nodes, title, warn_before_leave, .. } = session.drawn
+  Screen(Shown { nodes, title, orders: session.orders, warn_before_leave })
 }
 
 pub(pkg) fn happening(event: Event) -> Happening { Happening(event) }

@@ -47,12 +47,14 @@ pub import std/web/page/elements (
   td,
   input,
   element,
+  foreign_element,
   attribute,
   on_click,
   on_input,
   on_check,
   on_key,
   on_leave,
+  on_event,
 )
 
 /// What people press, type into, and choose from
@@ -75,7 +77,7 @@ pub import std/web/page/controls (
 )
 
 /// What the page remembers
-pub import std/web/page/state (state, query, stored, each, keyed, State)
+pub import std/web/page/state (state, query, stored, is_online, is_visible, each, keyed, State)
 
 /// What people type into a form, checked and read as a record
 pub import std/web/page/draft (draft, draft_from, Draft)
@@ -84,7 +86,20 @@ pub import std/web/page/draft (draft, draft_from, Draft)
 pub import std/web/page/data (load, live, show, load_from, changes, Data, Load, Changes, Streams)
 
 /// What the code of an event does
-pub import std/web/page/action (ask, go, copy, download, focus, start, on_appear, Calls, PageFile)
+pub import std/web/page/action (
+  ask,
+  go,
+  copy,
+  download,
+  focus,
+  start,
+  on_appear,
+  on_change,
+  on_disappear,
+  warn_before_leave,
+  Calls,
+  PageFile,
+)
 
 /// The pages of an app
 pub import std/web/page/routes (route, param, title, not_found, PageRoute)

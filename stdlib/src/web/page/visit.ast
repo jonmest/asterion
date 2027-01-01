@@ -25,12 +25,12 @@
 
 import std/encoding (Encode)
 import std/net/http (Http, HttpError, Request, Response)
-import std/net/http/sending (url_of)
 import std/net/remote (CallProblem, Versioned)
 import std/net/remote/calling (Heard)
-import std/time (Duration, Time)
+import std/time (Duration)
 import std/web/page/data (Changes, listened)
 import std/web/page/inner/attention (Attention)
+import std/web/page/inner/draw (Appears)
 import std/web/page/inner/effects (Event, key_of)
 import std/web/page/inner/find (Spot)
 import std/web/page/inner/flow
@@ -41,6 +41,8 @@ import std/web/page/inner/session (Order, Session)
 import std/web/page/inner/tree
 import std/web/page/inner/wanted
 import std/web/page/routes (PageRoute)
+
+pub import std/web/page/inner/pretend (without_calls)
 
 /// A page in a test.
 pub opaque type Visit = {
@@ -53,6 +55,7 @@ pub opaque type Visit = {
 
   /// The parts whose code for appearing was started.
   appeared: Array[String],
+  disappears: Array[Appears],
   copied: Option[String],
   downloads: Array[(String, Array[u8])],
 
@@ -62,19 +65,6 @@ pub opaque type Visit = {
 
 /// How many loads one step does at most, so that a page whose loads never end fails.
 fn most_loads() -> usize { 64 }
-
-/// Runs `body` for a page that calls no service: a request is a panic that names it.
-pub fn without_calls[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  handle body() {
-    Http.ask(call) => panic("the page asked for `${call.url_of()}`")
-    Http.begin_call(call) => panic("the page asked for `${call.url_of()}`")
-    Http.upload(_, _) => panic("the page opened nothing")
-    Http.reply(_) => panic("the page opened nothing")
-    Http.drop_call(_) => panic("the page opened nothing")
-    Http.download(_, _) => panic("the page opened nothing")
-    Http.drop_answer(_) => panic("the page opened nothing")
-  }
-}
 
 /// The page of `app` at `address`, such as `/notes/3?show=text`, with everything that it loads.
 /// `stored` has the names and the JSON of what the browser kept since an earlier visit.
@@ -88,17 +78,12 @@ pub fn open(
   let start = { ..session.start(app, address, entry), stored: Map.from_array(stored) }
 
   settled(Visit {
-    page: Pretended {
-      now: start,
-      time: Time.from_unix_millis(1767268800000),
-      seed: 1,
-      beside: [],
-      files: [],
-    },
+    page: pretend.initial(start),
     attention: attention.nowhere(),
     history: [(entry, address)],
     at: 0,
     appeared: [],
+    disappears: [],
     copied: None,
     downloads: [],
     left_for: None,
@@ -139,26 +124,11 @@ fn with_focus(visit: Visit, label: String) -> Visit does Http {
   }
 }
 
-/// The page with the code running that belongs to the parts that appeared, and without that of the
-/// parts that went, and with the focus in a dialog that appeared.
 fn with_parts(visit: Visit) -> Visit {
-  let appears = visit.page.now.drawn.appears
-  let is_there = fn(place: String) appears.any(fn(part) part.place == place)
-  let beside = visit.page.beside.filter(fn(beside) beside.part.map(is_there).unwrap_or(true))
-  let fresh = appears.filter(fn(part) !visit.appeared.contains(part.place))
-
-  let started = fresh.enumerate().map(fn(entry) {
-    let (at, part) = entry
-    let seed = visit.page.seed + at.to_u64()
-    pretend.begun(flow.of_code(part.run), Some(part.place), visit.page.time, seed)
-  })
-
-  {
-    ..visit,
-    appeared: appears.map(fn(part) part.place),
-    attention: visit.attention.after_draw(visit.page.now.drawn.nodes),
-    page: { ..visit.page, beside: beside.concat(started) },
-  }
+  let (page, appeared, disappears) =
+    pretend.sync_parts(visit.page, visit.appeared, visit.disappears)
+  let attention = visit.attention.after_draw(visit.page.now.drawn.nodes)
+  { ..visit, appeared, disappears, attention, page }
 }
 
 fn done(visit: Visit, order: Order) -> Visit does Http {
@@ -469,13 +439,40 @@ pub fn address(page: Visit) -> String {
   page.left_for.unwrap_or(page.page.now.address)
 }
 
+/// The page after the browser went offline (`false`) or came back online (`true`).
+pub fn set_online(page: Visit, is_online: Bool) -> Visit does Http {
+  settled(with_session(page, session.online_changed(page.page.now, is_online)))
+}
+
+/// The page after the tab was hidden (`false`) or shown again (`true`).
+pub fn set_visible(page: Visit, is_visible: Bool) -> Visit does Http {
+  settled(with_session(page, session.visibility_changed(page.page.now, is_visible)))
+}
+
+/// Whether the page asks the browser to warn before closing or reloading the tab.
+pub fn is_warning_before_leave(page: Visit) -> Bool {
+  page.page.now.drawn.warn_before_leave
+}
+
+/// Sends a named event with `detail` to the element whose `id` or tag name is `target`.
+pub fn send_event(
+  page: Visit,
+  target: String,
+  name: String,
+  detail: String = "",
+) -> Visit does Http {
+  happened(
+    page,
+    find.custom_event(page.page.now.drawn.nodes, target, name, detail),
+  )
+}
+
 /// The title that the page gave the window, or an empty text.
 pub fn title(page: Visit) -> String {
   page.page.now.drawn.title.unwrap_or("")
 }
 
-/// Whether the page says that there is no page at this address, which a service answers with status
-/// 404.
+/// Whether the page says that there is no page at this address, which a service answers with status 404.
 pub fn is_missing(page: Visit) -> Bool {
   page.page.now.drawn.is_missing
 }

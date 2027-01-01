@@ -2,9 +2,10 @@
 
 import std/async
 import std/net/http (Http, HttpError, Request, Response)
-import std/net/http/sending (exchange, usual_ways)
+import std/net/http/sending (exchange, url_of, usual_ways)
 import std/system/random
 import std/time (Clock, Duration, Time)
+import std/web/page/inner/draw (Appears)
 import std/web/page/inner/flow (Flow, Now, Story)
 import std/web/page/inner/session (Session)
 
@@ -245,4 +246,67 @@ fn went_on[E](
   }
 
   (after, left)
+}
+
+/// Runs `body` for a page that calls no service: a request is a panic that names it.
+pub(pkg) fn without_calls[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle body() {
+    Http.ask(call) => panic("the page asked for `${call.url_of()}`")
+    Http.begin_call(call) => panic("the page asked for `${call.url_of()}`")
+    Http.upload(_, _) => panic("the page opened nothing")
+    Http.reply(_) => panic("the page opened nothing")
+    Http.drop_call(_) => panic("the page opened nothing")
+    Http.download(_, _) => panic("the page opened nothing")
+    Http.drop_answer(_) => panic("the page opened nothing")
+  }
+}
+
+/// The initial pretend runner for `now`, starting at noon on the first of January 2026.
+pub(pkg) fn initial(now: Session) -> Pretended {
+  Pretended {
+    now,
+    time: Time.from_unix_millis(1767268800000),
+    seed: 1,
+    beside: [],
+    files: [],
+  }
+}
+
+/// Starts newly appeared parts, stops departed parts, and queues `on_disappear` handlers.
+pub(pkg) fn sync_parts(
+  page: Pretended,
+  appeared: Array[String],
+  disappears: Array[Appears],
+) -> (Pretended, Array[String], Array[Appears]) {
+  let now_appears = page.now.drawn.appears
+  let is_there = fn(place: String) now_appears.any(fn(part) part.place == place)
+  let beside = page.beside.filter(fn(b) b.part.map(is_there).unwrap_or(true))
+  let fresh = now_appears.filter(fn(part) !appeared.contains(part.place))
+
+  let started = fresh.enumerate().map(fn(entry) {
+    let (at, part) = entry
+    begun(
+      flow.of_code(part.run),
+      Some(part.place),
+      page.time,
+      page.seed + at.to_u64(),
+    )
+  })
+
+  let now_disappears = page.now.drawn.disappears
+  let gone = disappears.filter(fn(part) {
+    !now_disappears.any(fn(other) other.place == part.place)
+  })
+
+  let departing = gone.enumerate().map(fn(entry) {
+    let (at, part) = entry
+    let seed = page.seed + started.len().to_u64() + at.to_u64()
+    begun(flow.of_code(part.run), None, page.time, seed)
+  })
+
+  (
+    { ..page, beside: beside.concat(started).concat(departing) },
+    now_appears.map(fn(part) part.place),
+    now_disappears,
+  )
 }

@@ -36,6 +36,12 @@ pub(pkg) type Session = {
   /// The texts that the browser keeps, by name.
   stored: Map[String, String],
 
+  /// Whether the browser has a network connection now.
+  is_online: Bool,
+
+  /// Whether the tab of the page is visible now.
+  is_visible: Bool,
+
   /// The states that were changed, by place. A state that is not here has its first value.
   cells: Map[String, Remembered],
 
@@ -111,6 +117,8 @@ pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Sess
     app,
     address: paths.without_place(address),
     stored: Map.new(),
+    is_online: true,
+    is_visible: true,
     cells: Map.new(),
     stamps: cell.new(Stamp { number: 0 }),
     loads: Map.new(),
@@ -123,6 +131,8 @@ pub(pkg) fn start(app: Array[PageRoute], address: String, entry: String) -> Sess
       is_missing: false,
       loads: [],
       appears: [],
+      disappears: [],
+      warn_before_leave: false,
       places: Set.new(),
       named: Map.new(),
       failed: [],
@@ -187,6 +197,26 @@ fn with_session[T](session: Session, body: fn() -> T does Reading) -> T {
     Reading.outside(place) => resume(outside(session, place))
     Reading.slot(place) => resume(session.loads.get(place).map(slot))
     Reading.hears(stream) => resume(updates(session, stream))
+    Reading.is_online() => resume(session.is_online)
+    Reading.is_visible() => resume(session.is_visible)
+  }
+}
+
+/// The session after the browser went offline or came back online.
+pub(pkg) fn online_changed(session: Session, is_online: Bool) -> Session {
+  if session.is_online == is_online {
+    session
+  } else {
+    { ..session, is_online, is_changed: true }
+  }
+}
+
+/// The session after the tab was hidden or shown again.
+pub(pkg) fn visibility_changed(session: Session, is_visible: Bool) -> Session {
+  if session.is_visible == is_visible {
+    session
+  } else {
+    { ..session, is_visible, is_changed: true }
   }
 }
 

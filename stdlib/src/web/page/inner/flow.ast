@@ -69,6 +69,8 @@ fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clo
     Reading.outside(place) => resume(session.outside(Now.session(), place))
     Reading.slot(place) => resume(Now.session().loads.get(place).map(slot))
     Reading.hears(stream) => resume(session.updates(Now.session(), stream))
+    Reading.is_online() => resume(Now.session().is_online)
+    Reading.is_visible() => resume(Now.session().is_visible)
 
     Acting.change(place, next) => {
       resume(Flow.keep(session.with_cell(Now.session(), place, next)))

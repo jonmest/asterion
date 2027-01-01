@@ -275,3 +275,11 @@ pub(pkg) fn in_address(name: String) -> String { "?${name}" }
 
 /// The place of the state that the browser keeps as `name`.
 pub(pkg) fn in_storage(name: String) -> String { "stored:${name}" }
+
+/// Whether the browser has a network connection now, read in a draw and in the code of an event
+/// alike. A service that writes the first page assumes `true`.
+pub(pkg) fn is_online() -> Bool does Reading { Reading.is_online() }
+
+/// Whether the tab of the page is visible now, read in a draw and in the code of an event alike.
+/// A service that writes the first page assumes `true`.
+pub(pkg) fn is_visible() -> Bool does Reading { Reading.is_visible() }

@@ -1,8 +1,10 @@
 /// What the code of an event does besides changing states.
 
+import std/encoding (Encode)
+import std/encoding/json
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (Problem)
-import std/web/page/inner/effects (Acting, Action, ChosenFile, Drawing, Run, View, wish)
+import std/web/page/inner/effects (Acting, Action, ChosenFile, Drawing, Handler, Run, View, wish)
 
 /// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a
 /// call of the code of one operation, and reads its answer.
@@ -94,6 +96,25 @@ pub(pkg) fn start(run: Run) -> Unit does Action { Acting.begin(run) }
 /// A service that writes the first page does not run it.
 pub(pkg) fn on_appear(at: String = caller, run: Run) -> Unit does View {
   Drawing.tell(wish(Appear { place: Drawing.place(at), run }))
+}
+
+/// Runs `run(value)` when the part appears and each time `value` changes, stopping the earlier
+/// run first. Useful for debounced saving, reacting to `is_online()` or `is_visible()`, or
+/// loading details when a selection changes.
+pub(pkg) fn on_change[T: Encode](value: T, at: String = caller, run: Handler[T]) -> Unit does View {
+  let key = "${Drawing.place(at)}:${json.encode(value)}"
+  Drawing.tell(wish(Appear { place: key, run: fn() run(value) }))
+}
+
+/// Runs `run` once when a part that was drawn goes away.
+pub(pkg) fn on_disappear(at: String = caller, run: Run) -> Unit does View {
+  Drawing.tell(wish(Disappear { place: Drawing.place(at), run }))
+}
+
+/// Asks the browser to warn a person who tries to close or reload the tab while `when` is true,
+/// such as while there are unsaved changes.
+pub(pkg) fn warn_before_leave(when: Bool) -> Unit does View {
+  if when { Drawing.tell(wish(WarnLeave)) }
 }
 
 /// A file that a person chose with a `file_field`.
