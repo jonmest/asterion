@@ -226,11 +226,17 @@ pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
     }
     // The list of the innermost task is with the thread, and those of the others are in their cells.
     if running::here() == cell.id {
-        cell.turns.store(running::last_turn(), Ordering::Relaxed);
+        let last = running::last_turn();
+        if last != 0 {
+            cell.turns.store(last, Ordering::Relaxed);
+        }
         running::set_last_turn(0);
     }
     for cell in on_one_fiber(cell) {
-        let turn = cell.turns.swap(0, Ordering::Relaxed);
+        let turn = cell.turns.load(Ordering::Relaxed);
+        if turn != 0 {
+            cell.turns.store(0, Ordering::Relaxed);
+        }
         give_chain(turn, cell.id, &mut given);
     }
     given
@@ -240,7 +246,11 @@ pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
 fn give_chain(mut turn: u64, holder: Id, given: &mut Vec<Given>) {
     while turn != 0 {
         let next = word(turn, NEXT).load(Ordering::Relaxed);
-        let inner = word(turn, INNER).swap(0, Ordering::Relaxed);
+        let place = word(turn, INNER);
+        let inner = place.load(Ordering::Relaxed);
+        if inner != 0 {
+            place.store(0, Ordering::Relaxed);
+        }
         given.push(Given {
             turn,
             holder,
@@ -260,7 +270,9 @@ pub(crate) fn take_back(running: &Running, given: &[Given]) {
     } in given.iter().rev().copied()
     {
         take(running, turn, holder);
-        word(turn, INNER).store(inner, Ordering::Relaxed);
+        if inner != 0 {
+            word(turn, INNER).store(inner, Ordering::Relaxed);
+        }
         let cell = on_one_fiber(&running.cell).find(|cell| cell.id == holder);
         note(cell.unwrap_or(&running.cell), turn);
     }
